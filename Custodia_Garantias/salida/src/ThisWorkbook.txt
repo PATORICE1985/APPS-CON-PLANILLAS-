@@ -1,0 +1,5 @@
+' Código del objeto ThisWorkbook (lo inserta herramientas\construir.ps1).
+' Al abrir el libro: protege las hojas con UserInterfaceOnly (no se guarda en el archivo) y va a INICIO.
+Private Sub Workbook_Open()
+    modCustodia.AlAbrir
+End Sub

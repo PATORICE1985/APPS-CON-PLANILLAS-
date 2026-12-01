@@ -1,0 +1,12 @@
+# Datos institucionales (planillas y bases de Contabilidad con RUT): NO subir al repositorio
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.zip
+Respaldos/
+Custodia_Garantias/salida/prueba/
+Custodia_Garantias/salida/construccion_log.txt
+Custodia_Garantias/salida/_trabajo.xlsx
+~$*
+__pycache__/
