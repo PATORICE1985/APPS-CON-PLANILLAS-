@@ -1,5 +1,7 @@
 # Traspaso a la sesión local (con Excel) — Control de Custodia de Garantías
 
+> **Actualización v2.1:** el `.xlsm` ahora se arma **sin Excel** con `herramientas/sin_excel/armar_xlsm.py` (incluye las hojas INGRESOS/SALIDAS, 33 botones, impresión y aviso de vencidas) y se comprueba con `verificar_xlsm.py`. Los scripts `construir.ps1`, `probar.ps1` y `modPruebas.bas` corresponden a la **v2.0** (no crean las hojas nuevas ni prueban los flujos nuevos): sirven de base, pero hay que actualizarlos antes de usarlos. Lo pendiente sigue siendo abrir el `.xlsm` en **Excel real**, compilar (`Depurar > Compilar VBAProject`) y probar los flujos nuevos (imprimir, ingresos, canje, salidas, vencidas).
+
 **Estado:** el análisis, las decisiones y el código (VBA v2.0) están listos. **Falta lo que exige Excel real:** construir el `.xlsm`, compilar, probar y generar `PRUEBAS.md`. Esta parte debe correr en el PC de Patricio (Windows + Excel) porque la sesión en la nube no tiene Excel.
 
 ## 1. Qué hay en esta carpeta

@@ -1,7 +1,21 @@
 # CAMBIOS — respecto de la planilla original y del borrador `modCustodia.bas` v1.2
 
-> Estado: **código listo y revisado estáticamente; todavía NO probado en Excel real** (ver `LEEME_SESION_LOCAL.md`).
-> `PRUEBAS.md` se genera al ejecutar `herramientas\probar.ps1` en un PC con Excel.
+> `PRUEBAS.md` (pruebas en Excel real) aún no existe: `probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos.
+
+## 0. Versión 2.1 (lo último que se agregó)
+
+| Novedad | Qué hace | Decisiones tomadas (cámbialas si no sirven) |
+|---|---|---|
+| **IMPRIMIR LISTA** (botón en POR ARQUEAR, macro `ImprimirPorArquear`) | Hoja temporal "_IMPRESION" con formato de impresión (Carta horizontal, 1 página de ancho, títulos repetidos, encabezado con período/corte/pendientes, pie "Arqueado por / Fecha / Página X de Y"). No toca POR ARQUEAR. | Solo filas **visibles** (respeta filtros) y **sin RESULTADO**. Pide confirmar sobre 1.000 filas. Folio sale como primera columna. |
+| **Hojas INGRESOS y SALIDAS** (botones en INICIO; macros `RegistrarIngresos`, `RegistrarSalidas`) | Ingreso y salida de boletas el mismo día, con validación fila por fila y detalle del error junto a cada fila. | Ingreso: obligatorios Folio, Docto., Emisor, R.U.T., Deudor, F.Término, Moneda y montos; el resto opcional (se completa con la GLOBAL). "Período ingreso" = mes de la fecha real + "(ingreso manual)". Salida: sale al instante (opción A). |
+| **Motivo CANJE** | Nuevo motivo de baja (BAJAS, SALIDAS, HISTORIAL). Un ingreso con "Reemplaza al folio" saca la boleta antigua con motivo CANJE y deja ambas enlazadas. | OTRO y CANJE exigen detalle en Observación. |
+| **Salidas registradas** | Un folio que ya salió (HISTORIAL BAJAS) y que Contabilidad aún informa: no aparece en POR ARQUEAR y la cuadratura lo suma como "(+ N salidas registradas)". | — |
+| **Ingresos manuales** | En BAJAS llevan la alerta "INGRESO MANUAL reciente: aún no viene en GLOBAL". Cuando llega la GLOBAL se completan sus campos vacíos y la Observación pasa a "INGRESO VERIFICADO". | Solo se llenan campos vacíos; no se pisan los datos escritos a mano. |
+| **Aviso de vencidas** | Al abrir el libro: línea de estado en INICIO (B11, se actualiza tras cada proceso) y aviso una vez al día; botón **VENCIDAS** filtra CUSTODIA. | Vencida = **F.Término anterior a hoy** (distinto de la alerta VENCIDA de BAJAS, que usa la fecha de corte). Por vencer = próximos **30 días**. |
+
+Estructura: hojas **INGRESOS** y **SALIDAS** (al final del libro, mismo diseño y protección `tesoreria`), 4 estilos nuevos (celdas editables), 10 botones nuevos (33 en total), fila 11 de INICIO, nombres ocultos `FechaCorteGlobal` y `UltimoAvisoVencidas`. CUSTODIA, GLOBAL e INCIDENCIAS no se tocaron (idénticas byte a byte).
+
+> **Estado:** armado y verificado **sin Excel** (estructura, código idéntico al .bas, lectura con `olevba` y LibreOffice, 33 botones). **No probado en Excel real**: el módulo (~1.000 líneas nuevas) nunca se ha compilado ni ejecutado.
 
 ## A. Decisiones aprobadas
 

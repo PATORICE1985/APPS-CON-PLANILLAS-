@@ -1,4 +1,5 @@
-﻿<#
+﻿# NOTA v2.1: este script corresponde a la v2.0 (no crea las hojas INGRESOS/SALIDAS ni los botones nuevos). Para armar el .xlsm usar herramientas/sin_excel/armar_xlsm.py.
+<#
 .SYNOPSIS
     Construye CONTROL_CUSTODIA_GARANTIAS.xlsm a partir de la planilla original (el original NO se modifica).
 
