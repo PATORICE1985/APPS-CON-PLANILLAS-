@@ -1,5 +1,7 @@
 # Instalación manual (sin PowerShell) — unos 10 minutos
 
+> **Opción rápida:** si recibiste ya armado `CONTROL_CUSTODIA_GARANTIAS.xlsm` (se generó sin Excel y **no se ha abierto aún en Excel real**), ábrelo directamente (clic derecho → Propiedades → *Desbloquear*; luego **Habilitar contenido**) y salta a la sección **C**. Si Excel dice que el archivo está dañado y ofrece repararlo, o los botones no responden, usa el método de abajo (A y B).
+
 Necesitas: tu `CONTROL_CUSTODIA_GARANTIAS.xlsx` original, el archivo `modCustodia.bas` y las 3 líneas de código de más abajo.
 
 ## A. Crear el libro con macros
