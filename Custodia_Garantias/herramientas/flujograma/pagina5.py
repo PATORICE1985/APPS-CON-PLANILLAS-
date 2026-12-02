@@ -3,13 +3,13 @@ from svglib import Pagina
 
 FILAS = [
     ("INICIO", "planilla", "Portada del ciclo", "Ver el estado de cada paso y el SIGUIENTE PASO. Desde aquí se hacen los pasos 1 a 5.",
-     "1 · CARGAR GLOBAL · 2 · ARQUEAR · 3 · CONSOLIDAR ARQUEO · 4 · REVISAR BAJAS · 5 · CERRAR MES · DÍA A DÍA · BUSCAR FOLIO · CUSTODIA · INCIDENCIAS · GLOBAL · HISTORIAL BAJAS"),
-    ("MOVIMIENTOS", "usuario", "Día a día", "Llenar el formulario (qué llegó · cuál boleta · quién retira) y AGREGAR. Abajo, la bitácora de solo lectura.",
-     "AGREGAR A LA BITÁCORA · TRAER DATOS · LIMPIAR · VENTANILLA · PEGAR TABLA DEL CORREO · BUSCAR FOLIO · ANULAR FILA · RESUMEN DEL MES · ← INICIO"),
-    ("VENTANILLA", "usuario", "Entrega por RUT", "RUT de la empresa → ver sus boletas → marcar SÍ → anotar quién retira → registrar.",
-     "BUSCAR · MARCAR TODAS · REGISTRAR ENTREGA · LIMPIAR · ← INICIO"),
-    ("PEGAR CORREO", "usuario", "Carga de tablas", "Pegar la tabla del correo desde A9 (y N° / fecha / tipo si no vienen) y procesar.",
-     "PROCESAR LO PEGADO · LIMPIAR · ← INICIO"),
+     "1 · CARGAR GLOBAL · 2 · ARQUEAR · 3 · CONSOLIDAR ARQUEO · 4 · REVISAR BAJAS · 5 · CERRAR MES · REGISTRAR · ENTREGAR · BITÁCORA · BUSCAR FOLIO · CUSTODIA · INCIDENCIAS · GLOBAL · HISTORIAL BAJAS"),
+    ("REGISTRAR", "usuario", "Llegó un correo", "Elegir el Tipo, anotar N° y fecha (una vez) y escribir o pegar los folios. La planilla trae los datos y dice qué pasará con cada uno.",
+     "REVISAR · REGISTRAR LOS OK · LIMPIAR · VER BITÁCORA · ← INICIO"),
+    ("ENTREGAR", "usuario", "Viene un cliente", "Escribir RUT, folio o N° de documento → boletas (pendientes marcadas SÍ) → anotar quién retira → registrar.",
+     "BUSCAR · VER TODAS LAS PENDIENTES · REGISTRAR ENTREGA · LIMPIAR · ← INICIO"),
+    ("MOVIMIENTOS", "dato", "Bitácora del mes", "Ver lo registrado (solo lectura), los contadores del mes y anular una fila abierta.",
+     "REGISTRAR · ENTREGAR · BUSCAR FOLIO · ANULAR FILA · RESUMEN DEL MES · ← INICIO"),
     ("POR ARQUEAR", "planilla", "Arqueo físico", "Buscar cada documento en las cajas y marcar la columna amarilla RESULTADO.",
      "IMPRIMIR LISTA · 3 · CONSOLIDAR ARQUEO · BUSCAR FOLIO · ← INICIO"),
     ("BAJAS", "planilla", "Salidas sin explicar", "Elegir el motivo en la columna ACCIÓN de cada boleta confirmada.",
@@ -44,8 +44,8 @@ def construir():
     # --- cuándo hago qué
     yb = y + 14
     p.banda(20, yb, 1560, "¿CUÁNDO USO CADA COSA?", size=14)
-    p.caja("u1", 20, yb + 38, 505, "1. Registras el correo en MOVIMIENTOS (formulario) o, si trae una tabla, en PEGAR CORREO.\n2. Si es devolución, cobro u otra salida, queda «Pendiente de retiro».\n3. Cuando la retiran, anotas fecha, nombre y RUT (formulario o VENTANILLA).\n4. Si te equivocas: ANULAR FILA.", "usuario", 12, titulo="LLEGA UN CORREO DE GARANTÍAS")
-    p.caja("u2", 540, yb + 38, 505, "1. VENTANILLA → escribes el RUT de la empresa y BUSCAR.\n2. Marcas SÍ en las boletas que se llevan hoy (o MARCAR TODAS).\n3. Anotas nombre y RUT de quien retira y la fecha.\n4. REGISTRAR ENTREGA: todas quedan «Retiradas». Solo se entregan las que tienen devolución registrada.", "usuario", 12, titulo="VIENE UN CLIENTE A BUSCAR BOLETAS")
+    p.caja("u1", 20, yb + 38, 505, "1. REGISTRAR: eliges el Tipo, anotas N° y fecha y pegas los folios; REVISAR (opcional) y REGISTRAR LOS OK.\n2. Si es devolución, cobro u otra salida, queda «Pendiente de retiro».\n3. Cuando la retiran: ENTREGAR (fecha, nombre y RUT).\n4. Si te equivocas: ANULAR FILA en MOVIMIENTOS.", "usuario", 12, titulo="LLEGA UN CORREO DE GARANTÍAS")
+    p.caja("u2", 540, yb + 38, 505, "1. ENTREGAR → escribes el RUT, un folio o el N° de documento.\n2. Las pendientes vienen marcadas «SÍ»: cambia a NO la que no se lleva.\n3. Anotas nombre y RUT de quien retira y la fecha (una vez).\n4. REGISTRAR ENTREGA: quedan «Retiradas». Solo se entregan las que tienen devolución registrada.", "usuario", 12, titulo="VIENE UN CLIENTE A BUSCAR BOLETAS")
     p.caja("u3", 1060, yb + 38, 520, "1. Llega la GLOBAL por correo → 1 · CARGAR GLOBAL.\n2. IMPRIMIR LISTA y buscar en las cajas → marcar RESULTADO.\n3. 3 · CONSOLIDAR ARQUEO.\n4. 4 · REVISAR BAJAS → motivo → PROCESAR BAJAS.\n5. 5 · CERRAR MES. INICIO te dice cuál es el SIGUIENTE PASO.", "planilla", 12, titulo="ES FIN DE MES")
     yr = yb + 38 + 132
     p.banda(20, yr, 1560, "REGLAS DE ORO", size=14)

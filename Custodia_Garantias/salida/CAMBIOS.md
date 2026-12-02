@@ -2,7 +2,27 @@
 
 > `PRUEBAS_V4.md` es el protocolo de pruebas en Excel real de la v3.0 (`probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos).
 
-## 0. Versión 4.1 (impresión corregida y planilla más guiada) + flujograma
+## 0. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
+
+Origen: error de VENTANILLA (`Select` de Range) y el pedido de «un cambio radical» para ingresar y devolver de forma más simple (aprobado con la maqueta `MAQUETA_flujo_diario_v5.pdf`).
+
+| Antes (v4.x) | Ahora (v5.0) |
+|---|---|
+| Formulario de 11 campos en MOVIMIENTOS, un folio por vez; PEGAR CORREO aparte; VENTANILLA por RUT | **REGISTRAR**: Tipo, N° y fecha **una vez** + los folios (escribir o pegar la columna FOLIO) · **ENTREGAR**: una caja (RUT, folio o N° de documento) |
+| Cada AGREGAR releía toda la bitácora | **Un lote por vez**: se prueba todo contra la bitácora real *sin escribir nada*; recién entonces se agrega, de una vez |
+| No veías qué pasaría hasta agregar | Columnas **Estado hoy · Qué pasará · Resultado** (OK / AVISO / ERROR) por folio; **REVISAR** no guarda nada |
+| Si fallaba un folio, había que repetir | Se registran las correctas; las con error **quedan en la hoja con su motivo** |
+| Ventanilla: BUSCAR por RUT, MARCAR TODAS, fecha a mano | Las pendientes vienen **marcadas «SÍ»**, la fecha propone «hoy», **VER TODAS LAS PENDIENTES** |
+| MOVIMIENTOS = formulario + bitácora | MOVIMIENTOS = **solo bitácora** con contadores del mes (ingresos, pendientes, retiradas, prórrogas, reingresos, errores, GLOBAL OK/revisar/esperados) |
+| `.Select` en las macros (error 1004 en VENTANILLA) | Eliminados: el cursor se mueve con `Foco`, que nunca falla |
+
+Más: pestañas de color (amarillo = trabajo, azul = bitácora), INICIO con tres botones del día a día (REGISTRAR · ENTREGAR · BITÁCORA), flujograma actualizado, hojas **sin fórmulas** (solo macros y eventos).
+
+Cambios técnicos: `modCustodia.bas` v5.0; `AnalizarBitacora` admite *filas de prueba* (`mExtra`/`mNE`) que suma al final sin escribirlas; `MOV_CAB=9`, `MOV_INI=10`; hojas REGISTRAR (Hoja8), ENTREGAR (Hoja9) y MOVIMIENTOS (Hoja10) con `Worksheet_Change` en las dos primeras; 44 botones.
+
+> **Estado:** armado y verificado **sin Excel**. Las macros nuevas no se han ejecutado en Excel real: prueba con `PRUEBAS_V5.md`. Lo que ya habías anotado en una copia v4.x **no se traspasa** (la bitácora cambió de posición): vuelve a registrarlo.
+
+## 0b. Versión 4.1 (impresión corregida y planilla más guiada) + flujograma
 
 Origen: el pantallazo de error de IMPRIMIR LISTA («dando formato a la lista · (5) Invalid procedure call») y el pedido de un flujograma completo y de una planilla más intuitiva al llenar las hojas.
 
@@ -17,7 +37,7 @@ Origen: el pantallazo de error de IMPRIMIR LISTA («dando formato a la lista · 
 
 > **Estado:** armado y verificado **sin Excel**; el error de impresión se corrigió por análisis del mensaje (no se pudo reproducir aquí).
 
-## 0b. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
+## 0c. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
 
 Origen: las pruebas del usuario sobre la v3.0 («no me trae los datos», «que se diferencie lo que voy a ingresar», «por RUT pueden venir muchas boletas»). Lo aprobado sobre la maqueta: bitácora de solo lectura, ventanilla solo con devoluciones registradas y pegado de tablas incluido.
 
@@ -35,7 +55,7 @@ Cambios técnicos: `modCustodia.bas` v4.0 (≈3.700 líneas), constantes `MOV_IN
 
 > **Estado:** armado y verificado **sin Excel**. **No ejecutado en Excel real**: protocolo en `PRUEBAS_V4.md`.
 
-## 0c. Versión 3.0 (día a día y arqueo como un solo ciclo)
+## 0d. Versión 3.0 (día a día y arqueo como un solo ciclo)
 
 Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_V4.md` y el análisis de la conversación). Los movimientos del día **ya no tocan CUSTODIA**: viven en una bitácora que el arqueo usa para explicar las diferencias, y se aplican al **CERRAR MES**.
 
@@ -57,7 +77,7 @@ Cambios técnicos: `modCustodia.bas` v3.0 (≈2.900 líneas; se reemplazó el bl
 
 > **Estado:** armado y verificado **sin Excel**. **No compilado ni ejecutado en Excel real**: las pruebas están en `PRUEBAS_V4.md`.
 
-## 0d. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
+## 0e. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
 
 Cambios pedidos tras probar la v2.1: trabajar sobre la misma base CUSTODIA, con control visible y justificación, y sin avisos de vencidas.
 

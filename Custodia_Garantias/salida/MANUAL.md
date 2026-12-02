@@ -1,36 +1,36 @@
-# Manual — Control de Custodia de Garantías (versión 4.1)
+# Manual — Control de Custodia de Garantías (versión 5.0)
 
 > **La idea en una línea:** `CUSTODIA (foto del último arqueo) + movimientos del mes = GLOBAL de Contabilidad`.
-> El día a día se anota en la hoja **MOVIMIENTOS** (formulario + bitácora). **CUSTODIA no se toca durante el mes**: se actualiza al hacer el arqueo y **CERRAR MES**.
-> Todo se opera con los botones de la hoja **INICIO**. Las hojas están protegidas (clave `tesoreria`).
+> El día a día se registra en dos pantallas: **REGISTRAR** (llegó un correo de Garantías) y **ENTREGAR** (viene un cliente a retirar). **MOVIMIENTOS** es la bitácora (solo lectura). **CUSTODIA no se toca durante el mes**: se actualiza al hacer el arqueo y **CERRAR MES**.
+> Todo se opera con los botones. Las hojas están protegidas (clave `tesoreria`). Para ver el proceso completo de un vistazo: `FLUJOGRAMA_PROCESO.pdf`.
 
-## 1. Día a día — hoja MOVIMIENTOS (botón «DÍA A DÍA · MOVIMIENTOS»)
+## 1. Día a día
 
-Arriba está el **formulario** (lo que vas a ingresar) y abajo la **bitácora** (lo ya registrado, **solo lectura**: no se escribe a mano).
-
-**Formulario, en tres pasos**
-1. **¿Qué llegó?** Tipo, fecha del correo y N° de documento de Garantías.
-2. **¿Cuál boleta?** El folio. Apenas lo escribes (o presionas **TRAER DATOS**) aparecen emisor, deudor, RUT, monto y si ya tiene un movimiento. Si el folio no existe, lo dice.
-3. **¿Quién retira?** Fecha, nombre y RUT, solo si el documento ya sale de la caja.
-
-Presiona **AGREGAR A LA BITÁCORA**: la planilla lo revisa y, si algo falta o no calza, **no agrega nada** y dice por qué. Si está bien, queda en la bitácora y el formulario **conserva Tipo, fecha y N°** para el siguiente folio del mismo correo.
+### REGISTRAR — llegó un correo de Garantías (botón «REGISTRAR» de INICIO)
+1. **Tipo de correo** (lista), **N° del documento** de Garantías y **fecha del correo**: se anotan **una sola vez** arriba (vienen en el asunto del correo).
+2. **Folios:** escribe o pega la columna FOLIO desde la fila 10 (columna A). Al lado aparecen emisor, deudor, RUT, monto y dónde está hoy la boleta.
+3. **REVISAR** (no guarda nada): para cada folio dice **qué pasará** y el **Resultado**: **OK**, **AVISO** (se registra, pero revisa el aviso) o **ERROR** (con el motivo).
+4. **REGISTRAR LOS OK:** pide confirmar y agrega a la bitácora, de una vez, las filas correctas. Las que tienen error **quedan en la hoja con su motivo** para corregirlas y volver a presionar. Si todas se registran, la hoja queda limpia para el próximo correo.
 
 | Tipo | Cuándo | Qué pasa |
 |---|---|---|
-| **INGRESO** | Llega una boleta (correo «INC N° …») | Queda *Ingresado*; entra a CUSTODIA al cerrar el mes |
-| **DEVOLUCIÓN** | Garantías envía una devolución | *Pendiente de retiro*: **sigue en la caja** hasta que la retiran |
+| **INGRESO** | Llega una boleta (correo «INC N° …») | Queda *Ingresado*; entra a CUSTODIA al cerrar el mes (sus datos vienen de la GLOBAL) |
+| **DEVOLUCIÓN** | Garantías envía una devolución | *Pendiente de retiro*: **sigue en la caja** hasta que la retiren |
 | **COBRO** | Garantías pide una boleta para cobro | Igual que la devolución |
-| **PRÓRROGA** | «INCORPORACIÓN PRÓRROGA»: devolver X, incorpora Y | Folio = el **nuevo**, «Reemplaza a» = el **antiguo** (queda archivado adjunto) |
+| **PRÓRROGA** | «INCORPORACIÓN PRÓRROGA»: devolver X, incorpora Y | Folio = el **nuevo** (columna A), «Reemplaza a» = el **antiguo** (columna B, queda archivado adjunto) |
 | **REINGRESO** | Vuelve una boleta que se había sacado | Anula la salida o la devuelve desde el historial |
 | **OTRA SALIDA** | Cualquier otra salida | Motivo en Observación |
 
-**Anotar el retiro de una devolución pendiente:** vuelve a escribir el folio con fecha, nombre y RUT de quien retira y agrega (la planilla anota el retiro en la fila que ya existía). Para varias boletas de una misma empresa usa **VENTANILLA**.
+### ENTREGAR — viene un cliente a retirar (botón «ENTREGAR» de INICIO)
+1. Escribe en la caja de búsqueda el **RUT de la empresa**, un **folio** o el **N° de documento** (de la devolución) y presiona Enter o **BUSCAR**. Aparecen sus boletas: primero las **pendientes de retiro, ya marcadas «SÍ»**; las demás, en gris, con el motivo («sin devolución registrada»).
+2. Cambia a **NO** la que no se lleva. Anota **una sola vez** nombre y RUT de quien retira; la fecha propone «hoy».
+3. **REGISTRAR ENTREGA:** pide confirmar y deja todas las marcadas como *Retiradas*. Solo se entregan las que ya tienen devolución (o cobro) registrado.
+4. **VER TODAS LAS PENDIENTES:** lista todo lo que está esperando retiro (todas las empresas); marca «SÍ» las que salen.
 
-**Otros botones de la hoja**
-- **VENTANILLA (entrega por RUT):** llega una empresa a buscar sus boletas → escribes su RUT y **BUSCAR**: aparecen sus boletas, primero las *pendientes de retiro*. Marcas «SÍ» en *Entregar* (o **MARCAR TODAS**), anotas **una sola vez** nombre, RUT y fecha de quien retira y **REGISTRAR ENTREGA**. Solo se entregan las que ya tienen devolución registrada.
-- **PEGAR TABLA DEL CORREO:** copias la tabla del correo de Garantías (ingreso, devolución, prórroga o lista de folios), la pegas desde A9 y **PROCESAR LO PEGADO**: arma todas las filas (detecta el tipo por los títulos de columna). Lo que no se pudo agregar queda en esa hoja con el motivo. Si la tabla no trae el N° o la fecha, los anotas en D5 y F5; en una lista de folios sin títulos eliges el tipo en B5.
+### MOVIMIENTOS — la bitácora (solo lectura)
+- Arriba, los **contadores del mes** (ingresos, pendientes de retiro, retiradas, prórrogas, reingresos, errores, y frente a la GLOBAL: OK / por revisar / esperados) y una línea de estado.
 - **ANULAR FILA:** borra la fila **abierta** donde está el cursor (las cerradas no se tocan).
-- **BUSCAR FOLIO:** desde esta hoja deja el folio en el formulario con sus datos; desde otra hoja busca en todas (CUSTODIA, bitácora, historial…).
+- **BUSCAR FOLIO:** busca el folio en todas las hojas (CUSTODIA, GLOBAL, bitácora, historial…).
 - **RESUMEN DEL MES:** la cuenta (CUSTODIA + ingresos + reingresos − retiradas − adjuntos, frente a lo que Contabilidad debería informar).
 
 **Frente a la GLOBAL** (columna de la bitácora): **OK** (Contabilidad ya lo refleja), **ESPERADO** (es posterior al corte), **REVISAR** (debería estar reflejado y no lo está).
@@ -52,4 +52,4 @@ En CUSTODIA la columna **F.Término** se colorea sola: rojo vence en 30 días o 
 
 ## 4. Si algo falla
 
-Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo para volver atrás. Si ocurre en Excel, envía el pantallazo del mensaje. Las pruebas están en `PRUEBAS_V4.md`. Para entender todo el proceso de un vistazo, mira `FLUJOGRAMA_PROCESO.pdf` (5 páginas): vista general, día a día, estados de una boleta, fin de mes paso a paso y mapa de hojas y botones.
+Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo para volver atrás. Si ocurre en Excel, envía el pantallazo del mensaje. Las pruebas están en `PRUEBAS_V5.md`. Para entender todo el proceso de un vistazo, mira `FLUJOGRAMA_PROCESO.pdf` (5 páginas): vista general, día a día, estados de una boleta, fin de mes paso a paso y mapa de hojas y botones.

@@ -27,7 +27,7 @@ def construir():
     y, _ = pila(p, "z", 20, 112, 190, [
         ("Contabilidad envía por correo el Excel «Vigentes y Sin Certificar al 30-11-2026» el último día del mes.", "externo", "Correo de la GLOBAL"),
         ("Lo guardas en una carpeta. La planilla NUNCA lo modifica: solo lo lee.", "accion", "Guardar el archivo"),
-        ("Mientras tanto el mes se sigue registrando en la bitácora (hoja MOVIMIENTOS).", "dato", "Sin esperar"),
+        ("Mientras tanto el mes se sigue registrando (REGISTRAR y ENTREGAR → bitácora MOVIMIENTOS).", "dato", "Sin esperar"),
     ])
     p.nota(20, y + 10, 190, "Al terminar el paso 1, un mensaje resume el control de la base recibida (documentos, V y S, monto), el cruce, y cómo quedó la bitácora frente a la GLOBAL.", 11.5, "ok")
 

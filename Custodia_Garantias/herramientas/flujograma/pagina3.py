@@ -19,7 +19,7 @@ def construir():
     p.flecha([(700, 214), (700, 330)], "DEVOLUCIÓN · COBRO", lx=708, ly=262)
     p.texto(708, 278, "OTRA SALIDA · sin retiro", 11, "#44546A", bold=True)
     p.flecha([(850, 330), (850, 214)], "ANULAR FILA", punteada=True, lx=858, ly=272)
-    p.flecha([(700, 414), (700, 520)], "se anotan fecha + nombre + RUT (VENTANILLA o formulario)", lx=708, ly=462)
+    p.flecha([(700, 414), (700, 520)], "se anotan fecha + nombre + RUT (pantalla ENTREGAR)", lx=708, ly=462)
     p.flecha([(850, 562), (1010, 562)], "CERRAR MES", lx=900, ly=552)
     p.flecha([(850, 172), (1145, 172), (1145, 330)], "PRÓRROGA (como folio ANTIGUO)", lx=870, ly=162)
     p.flecha([(1145, 414), (1145, 520)], "CERRAR MES · motivo PRÓRROGA", lx=1153, ly=470)

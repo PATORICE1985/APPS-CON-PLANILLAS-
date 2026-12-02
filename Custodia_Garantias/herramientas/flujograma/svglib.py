@@ -34,7 +34,7 @@ class Pagina:
         self.texto(24, 30, titulo, 24, "#FFFFFF", bold=True)
         if subtitulo:
             self.texto(24, 52, subtitulo, 13, "#D9E2F3")
-        self.texto(ancho - 24, 40, "Control de Custodia de Garantías · Tesorería SERVIU Metropolitano · v4.1", 12, "#D9E2F3", anchor="end")
+        self.texto(ancho - 24, 40, "Control de Custodia de Garantías · Tesorería SERVIU Metropolitano · v5.0", 12, "#D9E2F3", anchor="end")
 
     # -------- primitivas
     def texto(self, x, y, s, size=12, color="#1F2A44", bold=False, anchor="start", italic=False):

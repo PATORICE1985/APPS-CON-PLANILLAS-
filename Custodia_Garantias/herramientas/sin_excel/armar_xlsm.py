@@ -1,4 +1,4 @@
-"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 3.0).
+"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 5.0).
 
 Toma la planilla original (.xlsx) y le agrega: el proyecto VBA (construido según MS-OVBA a partir de un modelo real
 creado por Excel), la hoja MOVIMIENTOS (bitácora del día a día), los botones nuevos (IMPRIMIR LISTA, DÍA A DÍA, 5 · CERRAR MES y los
@@ -23,7 +23,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "4.1"
+VERSION = "5.0"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -31,8 +31,10 @@ NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 BASE_WORKBOOK = "0{00020819-0000-0000-C000-000000000046}"
 BASE_SHEET = "0{00020820-0000-0000-C000-000000000046}"
 THISWB_CODIGO = "Private Sub Workbook_Open()\r\n    modCustodia.AlAbrir\r\nEnd Sub\r\n"
-# hoja MOVIMIENTOS: al escribir o pegar un folio muestra al instante los datos de la boleta (columna Documento)
-EVENTO_MOVIMIENTOS = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.FolioCambio Target\r\nEnd Sub\r\n"
+# hoja REGISTRAR: al elegir el tipo muestra su pista y al escribir o pegar folios trae sus datos al instante
+EVENTO_REGISTRAR = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.RegistroCambio Target\r\nEnd Sub\r\n"
+# hoja ENTREGAR: al escribir en la caja de búsqueda lista las boletas sin presionar BUSCAR
+EVENTO_ENTREGAR = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.EntregaCambio Target\r\nEnd Sub\r\n"
 
 
 # ============================================================ utilidades
@@ -154,12 +156,14 @@ ANCHOS_STD = [6.7109375, 5.7109375, 14.7109375, 24.7109375, 11.7109375, 4.710937
 HEAD_STD = ["C.F", "T", "Docto.", "Emisor", "R.U.T.", "DV", "Deudor Garantía", "F.Inicio", "F.Término", "C.Costo", "Glosa",
             "Folio", "Es", "Ref.", "Moneda", "Monto Origen", "Monto en pesos"]
 # estilos (cellXfs): 3 normal · 4 fecha · 5 #,##0 · 6 #,##0.00 · 7 amarillo editable · 9 encabezado azul · 10 encabezado dorado
-# nuevos: 21 fecha editable · 22 #,##0 editable · 23 #,##0.00 editable · 24 texto editable
+# nuevos: 21 fecha editable · 22 #,##0 editable · 23 #,##0.00 editable · 24 texto editable · 25 salida celeste (texto) · 26 salida celeste (#,##0)
 XFS_NUEVOS = (
     '<xf numFmtId="164" fontId="12" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>'
     '<xf numFmtId="3" fontId="12" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>'
     '<xf numFmtId="4" fontId="12" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>'
     '<xf numFmtId="49" fontId="12" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>'
+    '<xf numFmtId="0" fontId="12" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1" indent="1"/></xf>'
+    '<xf numFmtId="3" fontId="12" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" indent="1"/></xf>'
 )
 CABECERA_HOJA = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -241,7 +245,9 @@ LIMITE_FILAS = 6000
 
 
 TIPOS_MOV = '"INGRESO,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTRA SALIDA"'
-MOV_INI_XML = 13          # primera fila de la bitácora en MOVIMIENTOS (el formulario ocupa las filas 4 a 9)
+MOV_INI_XML = 10          # primera fila de la bitácora en MOVIMIENTOS (arriba: botones y contadores del mes)
+REG_INI, REG_MAX = 10, 209     # REGISTRAR: filas de folios
+ENT_INI, ENT_MAX = 9, 308      # ENTREGAR: filas de la lista
 
 
 def celda(ref, estilo, valor=None):
@@ -258,10 +264,13 @@ def fila(n, ht, celdas, ncols):
     return '<row r="%d" spans="1:%d"%s x14ac:dyDescent="0.25">%s</row>' % (n, ncols, ht_attr, "".join(celda("%s%d" % (c, n), e, v) for c, e, v in celdas))
 
 
-def xml_libre(codename, cols, filas, merges, pane, cf_xml, validaciones, controles_xml, dimension):
+def xml_libre(codename, cols, filas, merges, pane, cf_xml, validaciones, controles_xml, dimension, tab_color=None):
     """Hoja nueva con filas armadas a mano. cols: lista de (ancho, estilo de columna)."""
     s = CABECERA_HOJA.replace("@UID@", guid())
-    s += '<sheetPr codeName="%s"/><dimension ref="%s"/>' % (codename, dimension)
+    if tab_color:
+        s += '<sheetPr codeName="%s"><tabColor rgb="%s"/></sheetPr><dimension ref="%s"/>' % (codename, tab_color, dimension)
+    else:
+        s += '<sheetPr codeName="%s"/><dimension ref="%s"/>' % (codename, dimension)
     s += ('<sheetViews><sheetView showGridLines="0" zoomScale="90" zoomScaleNormal="90" workbookViewId="0">%s</sheetView></sheetViews>'
           '<sheetFormatPr baseColWidth="10" defaultColWidth="9.140625" defaultRowHeight="15" x14ac:dyDescent="0.25"/><cols>' % pane)
     for i, (w, est) in enumerate(cols, start=1):
@@ -281,38 +290,28 @@ def xml_libre(codename, cols, filas, merges, pane, cf_xml, validaciones, control
 
 
 def hoja_movimientos(ctrls):
-    """MOVIMIENTOS: formulario arriba (filas 4 a 9) y bitácora de solo lectura abajo (encabezado en la fila 12, datos desde la 13)."""
+    """MOVIMIENTOS = bitácora de solo lectura. Arriba: botones, contadores del mes (fila 6) y línea de estado (A7); encabezado en la fila 9, datos desde la 10."""
     n = LIMITE_FILAS
     cols = [(14.7109375, 4), (16.7109375, 3), (12.7109375, 3), (11.7109375, 3), (12.7109375, 3), (16.7109375, 3), (13.7109375, 4), (26.7109375, 3),
             (15.7109375, 3), (30.7109375, 3), (24.7109375, 3), (50.7109375, 3), (54.7109375, 3), (52.7109375, 3), (24.7109375, 3)]
     rotulos = ["Fecha del documento", "Tipo", "N° documento Garantías", "Folio", "Reemplaza a (folio antiguo)", "RUT del correo (opcional)", "Fecha de retiro",
                "Retira: nombre", "Retira: RUT", "Observación"]
+    contadores = ["Ingresos", "Pendientes de retiro", "Retiradas", "Prórrogas", "Reingresos", "Con error", "GLOBAL: OK", "GLOBAL: por revisar", "GLOBAL: esperados", "Total abiertos"]
     L = "ABCDEFGHIJKLMNO"
     f = ""
-    f += fila(1, "23.25", [("A", 8, "MOVIMIENTOS — DÍA A DÍA (correos de Garantías)")], 15)
-    f += fila(2, None, [("A", 2, "Arriba lo que vas a ingresar (formulario); abajo, lo ya registrado (bitácora, solo lectura). CUSTODIA no cambia hasta CERRAR MES.")], 15)
+    f += fila(1, "23.25", [("A", 8, "MOVIMIENTOS — BITÁCORA DEL MES (solo lectura)")], 15)
+    f += fila(2, None, [("A", 2, "Aquí queda lo que registraste: no se escribe a mano. REGISTRAR y ENTREGAR agregan filas; aquí las ves, anulas una fila abierta y sacas el resumen. CUSTODIA no cambia hasta CERRAR MES.")], 15)
     f += fila(3, "30", [], 15)
-    f += fila(4, None, [("A", 9, "1 · ¿QUÉ LLEGÓ?"), ("B", 9, None), ("C", 9, None), ("D", 9, "2 · ¿CUÁL BOLETA?"), ("E", 9, None), ("F", 9, None),
-                        ("G", 9, "3 · ¿QUIÉN RETIRA? (solo si sale)"), ("H", 9, None), ("I", 9, None), ("J", 9, "4 · OBSERVACIÓN")], 15)
-    f += fila(5, "32.1", [(L[i], 10, r) for i, r in enumerate(rotulos)], 15)
-    f += fila(6, "24", [("A", 21, None), ("B", 7, None), ("C", 24, None), ("D", 7, None), ("E", 7, None), ("F", 24, None), ("G", 21, None), ("H", 24, None),
-                        ("I", 24, None), ("J", 24, None)], 15)
-    f += fila(7, "24", [("A", 15, "Escribe el folio y aquí aparecen los datos de la boleta (emisor, deudor, RUT, monto).")] + [(L[i], 15, None) for i in range(1, 10)], 15)
-    f += fila(8, "24", [("A", 15, "Llena el formulario y presiona AGREGAR A LA BITÁCORA. Si algo falta o no calza, el motivo aparece aquí.")] + [(L[i], 15, None) for i in range(1, 10)], 15)
-    f += fila(9, "30", [], 15)
-    f += fila(10, "8", [], 15)
-    f += fila(11, None, [("A", 17, "BITÁCORA — lo ya registrado (se llena sola; no se escribe aquí)")] + [(L[i], 17, None) for i in range(1, 15)], 15)
+    f += fila(4, None, [("A", 9, "ESTE MES — movimientos abiertos")] + [(L[i], 9, None) for i in range(1, 10)], 15)
+    f += fila(5, "32.1", [(L[i], 10, r) for i, r in enumerate(contadores)], 15)
+    f += fila(6, "26", [(L[i], 16, 0) for i in range(10)], 15)
+    f += fila(7, "24", [("A", 15, "Todavía no hay movimientos abiertos: usa REGISTRAR cuando llegue un correo de Garantías, o ENTREGAR cuando un cliente venga a retirar.")] + [(L[i], 15, None) for i in range(1, 10)], 15)
+    f += fila(8, None, [("A", 17, "BITÁCORA — lo ya registrado (se llena sola; no se escribe aquí)")] + [(L[i], 17, None) for i in range(1, 15)], 15)
     enc = rotulos + ["Estado", "Aviso", "Documento (emisor · deudor · RUT · monto)", "Frente a la GLOBAL", "Cerrado en"]
-    f += fila(12, "32.1", [(L[i], 9, r) for i, r in enumerate(enc)], 15)
-    merges = ["A4:C4", "D4:F4", "G4:I4", "A7:J7", "A8:J8", "A11:O11"]
-    pane = '<pane ySplit="12" topLeftCell="A13" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B6" sqref="B6"/>'
+    f += fila(9, "32.1", [(L[i], 9, r) for i, r in enumerate(enc)], 15)
+    merges = ["A4:J4", "A7:J7", "A8:O8"]
+    pane = '<pane ySplit="9" topLeftCell="A10" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A10" sqref="A10"/>'
     ini = MOV_INI_XML
-    vals = [
-        dv("list", "B6", "Tipo", "Elige un tipo de la lista: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTRA SALIDA.", TIPOS_MOV, prompt_titulo="Tipo de movimiento",
-           prompt="INGRESO: llega a custodia · DEVOLUCIÓN o COBRO: sale · PRÓRROGA: entra el nuevo y el antiguo queda adjunto · REINGRESO: vuelve a custodia"),
-        dv("whole", "D6:E6", "Folio", "El folio debe ser un número entero.", "0", operador="greaterThan"),
-        dv("date", "A6 G6", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan"),
-    ]
     cf = (
         '<conditionalFormatting sqref="N%d:N%d">'
         '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($N%d,2)="OK"</formula></cfRule>'
@@ -323,53 +322,64 @@ def hoja_movimientos(ctrls):
         '<cfRule type="expression" dxfId="13" priority="5"><formula>$K%d="Pendiente de retiro"</formula></cfRule></conditionalFormatting>'
         '<conditionalFormatting sqref="A%d:J%d M%d:N%d"><cfRule type="expression" dxfId="11" priority="6"><formula>$O%d&lt;&gt;""</formula></cfRule></conditionalFormatting>'
         % (ini, n, ini, ini, ini, ini, n, ini, ini, ini, n, ini, n, ini))
-    # campos que no aplican al tipo elegido se atenúan (gris): retiro solo en salidas, «Reemplaza a» solo en prórroga, etc.
+    return xml_libre("Hoja10", cols, f, merges, pane, cf, [], ctrls, "A1:O9", tab_color="FF2F5597")
+
+
+def hoja_entregar(ctrls):
+    """ENTREGAR: viene un cliente a retirar. B5 = RUT / folio / N° de documento; B6, D6, F6 = quién retira; lista desde la fila 9 (columna A = Entregar)."""
+    cols = [(24.7109375, 3), (26.7109375, 3), (34.7109375, 3), (40.7109375, 3), (16.7109375, 3), (18.7109375, 3), (36.7109375, 3), (56.7109375, 3)]
+    f = ""
+    f += fila(1, "23.25", [("A", 8, "ENTREGAR — viene un cliente a retirar sus boletas")], 8)
+    f += fila(2, None, [("A", 2, "1) Escribe el RUT de la empresa, un folio o el N° de documento y presiona BUSCAR  2) Anota quién retira (nombre, RUT, fecha)  3) Las pendientes vienen marcadas «SÍ»: presiona REGISTRAR ENTREGA. Solo se entregan las que ya tienen devolución registrada.")], 8)
+    f += fila(3, "30", [("A", 3, None)], 8)
+    f += fila(4, "8", [("A", 3, None)], 8)
+    f += fila(5, "24", [("A", 9, "RUT, folio o N° de documento"), ("B", 24, None), ("C", 15, "Escribe el RUT de la empresa, un folio o el N° de documento y presiona BUSCAR.")] + [(c, 15, None) for c in "DEFGH"], 8)
+    f += fila(6, "24", [("A", 9, "Retira: nombre"), ("B", 24, None), ("C", 9, "Retira: RUT"), ("D", 24, None), ("E", 9, "Fecha de retiro"), ("F", 21, None),
+                        ("G", 15, "Quien retira se anota una sola vez para todas las boletas marcadas."), ("H", 15, None)], 8)
+    f += fila(7, "8", [("A", 3, None)], 8)
+    enc = ["Entregar", "Folio", "Emisor", "Deudor", "RUT", "Monto en pesos", "Documento de Garantías", "Estado"]
+    f += fila(8, "32.1", [("ABCDEFGH"[i], 9, r) for i, r in enumerate(enc)], 8)
+    for r in range(ENT_INI, ENT_MAX + 1):
+        f += fila(r, None, [("A", 7, None), ("B", 25, None), ("C", 25, None), ("D", 25, None), ("E", 25, None), ("F", 26, None), ("G", 25, None), ("H", 25, None)], 8)
+    pane = '<pane ySplit="8" topLeftCell="A9" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/>'
+    vals = [dv("list", "A%d:A%d" % (ENT_INI, ENT_MAX), "Entregar", "Elige SÍ o NO (o déjalo vacío).", '"SÍ,NO"', prompt_titulo="Entregar", prompt="SÍ = se entrega hoy (solo boletas pendientes de retiro)"),
+            dv("date", "F6", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan")]
+    cf = ('<conditionalFormatting sqref="H%d:H%d"><cfRule type="expression" dxfId="13" priority="1"><formula>$H%d="Pendiente de retiro"</formula></cfRule></conditionalFormatting>'
+          % (ENT_INI, ENT_MAX, ENT_INI))
+    return xml_libre("Hoja9", cols, f, ["C5:H5", "G6:H6"], pane, cf, vals, ctrls, "A1:H%d" % ENT_MAX, tab_color="FFFFC000")
+
+
+def hoja_registrar(ctrls):
+    """REGISTRAR: llegó un correo. B5 = tipo, D5 = N° del documento, F5 = fecha del correo; A6 = pista; A7 = mensaje; folios desde la fila 10 (A folio, B reemplaza a, C observación; D:J lo llena la planilla)."""
+    cols = [(18.7109375, 3), (18.7109375, 3), (28.7109375, 3), (28.7109375, 3), (36.7109375, 3), (16.7109375, 3), (16.7109375, 3), (34.7109375, 3), (40.7109375, 3), (60.7109375, 3)]
+    f = ""
+    f += fila(1, "23.25", [("A", 8, "REGISTRAR — llegó un correo de Garantías")], 10)
+    f += fila(2, None, [("A", 2, "1) Elige el tipo, anota el N° y la fecha del correo (una sola vez)  2) Escribe o pega los folios (columna A)  3) REVISAR (ver qué pasará) y REGISTRAR LOS OK. Lo que no se pueda registrar queda en la hoja con el motivo.")], 10)
+    f += fila(3, "30", [("A", 3, None)], 10)
+    f += fila(4, "8", [("A", 3, None)], 10)
+    f += fila(5, "26", [("A", 9, "Tipo de correo"), ("B", 7, None), ("C", 9, "N° del documento (Garantías)"), ("D", 24, None), ("E", 9, "Fecha del correo"), ("F", 21, None)], 10)
+    f += fila(6, "26", [("A", 15, "Elige el Tipo de correo, anota N° y fecha, y escribe o pega los folios. Luego REVISAR (ver qué pasará) o directamente REGISTRAR LOS OK.")] + [(c, 15, None) for c in "BCDEFGHIJ"], 10)
+    f += fila(7, "26", [("A", 15, "Aquí aparece el resultado de cada acción.")] + [(c, 15, None) for c in "BCDEFGHIJ"], 10)
+    f += fila(8, None, [("A", 17, "FOLIOS DEL CORREO — escribe o pega la columna FOLIO desde la fila 10 (los datos aparecen al lado)")] + [(c, 17, None) for c in "BCDEFGHIJ"], 10)
+    enc = ["Folio", "Reemplaza a (solo prórroga)", "Observación", "Emisor", "Deudor", "RUT", "Monto en pesos", "Estado hoy", "Qué pasará", "Resultado"]
+    f += fila(9, "32.1", [("ABCDEFGHIJ"[i], 9, r) for i, r in enumerate(enc)], 10)
+    for r in range(REG_INI, REG_MAX + 1):
+        f += fila(r, None, [("A", 7, None), ("B", 7, None), ("C", 24, None), ("D", 25, None), ("E", 25, None), ("F", 25, None), ("G", 26, None), ("H", 25, None), ("I", 25, None), ("J", 25, None)], 10)
+    pane = '<pane ySplit="9" topLeftCell="A10" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/>'
+    vals = [dv("list", "B5", "Tipo", "Elige un tipo de la lista: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTRA SALIDA.", TIPOS_MOV, prompt_titulo="Tipo de correo",
+               prompt="INGRESO: llega a custodia · DEVOLUCIÓN o COBRO: sale (queda pendiente de retiro) · PRÓRROGA: entra el nuevo y el antiguo queda adjunto · REINGRESO: vuelve a custodia"),
+            dv("date", "F5", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan")]
+    cf = ('<conditionalFormatting sqref="J%d:J%d">'
+          '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($J%d,2)="OK"</formula></cfRule>'
+          '<cfRule type="expression" dxfId="7" priority="2"><formula>LEFT($J%d,5)="ERROR"</formula></cfRule>'
+          '<cfRule type="expression" dxfId="13" priority="3"><formula>LEFT($J%d,5)="AVISO"</formula></cfRule></conditionalFormatting>' % (REG_INI, REG_MAX, REG_INI, REG_INI, REG_INI))
+    # campos que no aplican al tipo elegido se atenúan (gris): «Reemplaza a» solo en prórroga, N° no se usa en cobro, reingreso y otra salida
     def atenuar(rango, formula, prioridad):
         return ('<conditionalFormatting sqref="%s"><cfRule type="expression" dxfId="10" priority="%d"><formula>%s</formula></cfRule></conditionalFormatting>'
                 % (rango, prioridad, esc(formula)))
-    cf += atenuar("G6:I6", 'AND($B$6<>"",$B$6<>"DEVOLUCIÓN",$B$6<>"COBRO",$B$6<>"OTRA SALIDA")', 7)
-    cf += atenuar("E6", 'AND($B$6<>"",$B$6<>"PRÓRROGA")', 8)
-    cf += atenuar("C6", 'OR($B$6="COBRO",$B$6="REINGRESO",$B$6="OTRA SALIDA")', 9)
-    cf += atenuar("F6", 'AND($B$6<>"",$B$6<>"DEVOLUCIÓN")', 10)
-    return xml_libre("Hoja8", cols, f, merges, pane, cf, vals, ctrls, "A1:O12")
-
-
-def hoja_ventanilla(ctrls):
-    """VENTANILLA: entrega por RUT. B5 = RUT de la empresa; B6/D6/F6 = quién retira; lista desde la fila 9 (columna A = Entregar)."""
-    cols = [(16.7109375, 7), (14.7109375, 3), (34.7109375, 3), (40.7109375, 3), (18.7109375, 5), (14.7109375, 4), (18.7109375, 3), (60.7109375, 3)]
-    f = ""
-    f += fila(1, "23.25", [("A", 8, "VENTANILLA — ENTREGA POR RUT (llega un cliente a buscar sus boletas)")], 8)
-    f += fila(2, None, [("A", 2, "Escribe el RUT de la empresa y presiona BUSCAR: aparecen sus boletas. Marca «SÍ» en Entregar, anota quién retira y presiona REGISTRAR ENTREGA. Solo se entregan las que ya tienen devolución registrada.")], 8)
-    f += fila(3, "30", [("A", 3, None)], 8)
-    f += fila(4, "8", [("A", 3, None)], 8)
-    f += fila(5, "24", [("A", 9, "RUT de la empresa"), ("B", 24, None), ("C", 15, "Escribe el RUT de la empresa y presiona BUSCAR.")] + [(c, 15, None) for c in "DEFGH"], 8)
-    f += fila(6, "24", [("A", 9, "Retira: nombre"), ("B", 24, None), ("C", 9, "Retira: RUT"), ("D", 24, None), ("E", 9, "Fecha de retiro"), ("F", 21, None), ("G", 3, None), ("H", 3, None)], 8)
-    f += fila(7, "8", [("A", 3, None)], 8)
-    enc = ["Entregar", "Folio", "Emisor", "Deudor", "Monto en pesos", "F. Término", "N° doc. devolución", "Estado"]
-    f += fila(8, "32.1", [("ABCDEFGH"[i], 9, r) for i, r in enumerate(enc)], 8)
-    pane = '<pane ySplit="8" topLeftCell="A9" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/>'
-    vals = [dv("list", "A9:A308", "Entregar", "Escribe SÍ (o déjalo vacío).", '"SÍ"', prompt_titulo="Entregar", prompt="SÍ = se entrega hoy (solo boletas pendientes de retiro)"),
-            dv("date", "F6", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan")]
-    return xml_libre("Hoja9", cols, f, ["C5:H5"], pane, "", vals, ctrls, "A1:H8")
-
-
-def hoja_pegar(ctrls):
-    """PEGAR CORREO: zona de pegado desde A9; B5 = tipo (si no es evidente), D5 = N° de documento, F5 = fecha del correo (si la tabla no los trae)."""
-    cols = [(24.7109375, 24), (18.7109375, 24), (30.7109375, 24), (16.7109375, 24), (30.7109375, 24), (16.7109375, 24)] + [(16.7109375, 24)] * 6 + [(40.7109375, 3)]
-    f = ""
-    f += fila(1, "23.25", [("A", 8, "PEGAR CORREO — arma la bitácora desde la tabla del correo de Garantías")], 13)
-    f += fila(2, None, [("A", 2, "Copia la tabla del correo (ingreso, devolución, prórroga o lista de folios), pégala desde la celda A9 y presiona PROCESAR LO PEGADO. Si la tabla no trae el N° de documento o la fecha, anótalos en D5 y F5.")], 13)
-    f += fila(3, "30", [("A", 3, None)], 13)
-    f += fila(4, "8", [("A", 3, None)], 13)
-    f += fila(5, "30", [("A", 9, "Tipo (si no es evidente)"), ("B", 7, None), ("C", 9, "N° de documento (si la tabla no lo trae)"), ("D", 24, None),
-                        ("E", 9, "Fecha del correo (si la tabla no la trae)"), ("F", 21, None)], 13)
-    f += fila(6, "24", [("A", 15, "Pega la tabla desde la celda A9 y presiona PROCESAR LO PEGADO.")] + [(c, 15, None) for c in "BCDEFGHIJKL"], 13)
-    f += fila(7, "8", [("A", 3, None)], 13)
-    f += fila(8, None, [("A", 17, "PEGA AQUÍ LA TABLA DEL CORREO (desde la celda A9)")] + [(c, 17, None) for c in "BCDEFGHIJKL"], 13)
-    pane = '<pane ySplit="8" topLeftCell="A9" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A9" sqref="A9"/>'
-    vals = [dv("list", "B5", "Tipo", "Elige un tipo de la lista.", TIPOS_MOV, prompt_titulo="Tipo", prompt="Solo si la tabla no lo deja claro (por ejemplo una lista de folios para COBRO)"),
-            dv("date", "F5", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan")]
-    return xml_libre("Hoja10", cols, f, ["A6:L6", "A8:L8"], pane, "", vals, ctrls, "A1:M8")
+    cf += atenuar("B%d:B%d" % (REG_INI, REG_MAX), 'AND($B$5<>"",$B$5<>"PRÓRROGA")', 4)
+    cf += atenuar("D5", 'OR($B$5="COBRO",$B$5="REINGRESO",$B$5="OTRA SALIDA")', 5)
+    return xml_libre("Hoja8", cols, f, ["A6:J6", "A7:J7", "A8:J8"], pane, cf, vals, ctrls, "A1:J%d" % REG_MAX, tab_color="FFFFC000")
 
 
 # CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para los ingresos de los últimos 45 días
@@ -453,7 +463,7 @@ def main(orig, bas, modelo, salida):
     # ---------- estilos nuevos (celdas editables con formato fecha / número / texto)
     m = re.search(r'<cellXfs count="(\d+)">', st)
     assert m.group(1) == "21"
-    st = st.replace(m.group(0), '<cellXfs count="25">', 1)
+    st = st.replace(m.group(0), '<cellXfs count="27">', 1)
     st = una_vez(st, "</cellXfs>", XFS_NUEVOS + "</cellXfs>", "xfs nuevos")
     assert '<dxfs count="7">' in st
     st = st.replace('<dxfs count="7">', '<dxfs count="15">', 1)
@@ -523,8 +533,8 @@ def main(orig, bas, modelo, salida):
         s1 = re.sub(r'<row r="%d"' % viejo_f, '<row r="%d"' % (viejo_f + 2), s1)
         s1 = re.sub(r'(<c r="[A-Z]+)%d"' % viejo_f, r'\g<1>%d"' % (viejo_f + 2), s1)
     s1 = una_vez(s1, '<dimension ref="B2:R25"/>', '<dimension ref="B2:R27"/>', "dim inicio")
-    desc11 = ("Aquí se registra el día a día: cada correo de Garantías (ingreso, devolución, cobro, prórroga, reingreso). "
-              "Presiona el botón, llena el formulario y agrega. CUSTODIA no cambia hasta CERRAR MES (paso 5).")
+    desc11 = ("Aquí se registra el día a día: REGISTRAR cuando llega un correo de Garantías · ENTREGAR cuando un cliente viene a retirar · "
+              "BITÁCORA para ver lo registrado. CUSTODIA no cambia hasta CERRAR MES (paso 5).")
     desc21 = ("Aplica a CUSTODIA los movimientos del día a día que ya son firmes (ingresos, retiradas, prórrogas, reingresos), resuelve las incidencias que "
               "llegaron y archiva esas filas. Lo pendiente de retiro o posterior al corte queda abierto para el mes siguiente. Antes se guarda un respaldo.")
     def fila_paso(n, texto):
@@ -535,7 +545,7 @@ def main(orig, bas, modelo, salida):
         return ('<row r="%d" spans="2:18"%s x14ac:dyDescent="0.25">' % (n, ht_attr) + celda_txt("B%d" % n, estilo, texto) +
                 "".join('<c r="%s%d" s="%d"/>' % (letra(i), n, estilo) for i in range(3, 19)) + "</row>")
     txt_est = "Se actualiza solo: aquí verás si este paso está LISTO o PENDIENTE."
-    txt_sig = "SIGUIENTE PASO:  se actualiza solo según lo que hagas. Registra los correos en DÍA A DÍA y, cuando llegue la GLOBAL de Contabilidad, presiona «1 · CARGAR GLOBAL DEL MES»."
+    txt_sig = "SIGUIENTE PASO:  se actualiza solo según lo que hagas. Registra los correos en REGISTRAR y, cuando llegue la GLOBAL de Contabilidad, presiona «1 · CARGAR GLOBAL DEL MES»."
     s1 = una_vez(s1, '<row r="10" ', fila_estado(9, txt_sig, 15, "26") + '<row r="10" ', "fila 9")
     s1 = una_vez(s1, '<row r="12" ', fila_paso(11, desc11) + '<row r="12" ', "fila 11")
     s1 = una_vez(s1, '<row r="15" ', fila_estado(14, txt_est) + '<row r="15" ', "fila 14")
@@ -558,8 +568,9 @@ def main(orig, bas, modelo, salida):
         return "margin-top:%gpt" % round(float(mt.group(1)) + (29.1 if cont[0] <= 4 else 88.2), 2)
     vx1 = re.sub(r"margin-top:([\d.]+)pt", ajusta, vx1, count=9)
     put("xl/drawings/" + ti["vmlDrawing"], vx1)
-    agregar_botones("INICIO", [Boton("DÍA A DÍA · MOVIMIENTOS", "IrMovimientos", 21, 330, 10, 6, 52)], w1, 1034, 12, 10, 10, "206.25")
-    agregar_botones("INICIO", [Boton("5 · CERRAR MES", "CerrarMes", 21, 330, 20, 6, 52)], w1, 1035, 13, 11, 11, "499.35")
+    agregar_botones("INICIO", [Boton("REGISTRAR (llegó un correo)", "IrRegistrar", 21, 107, 10, 6, 52), Boton("ENTREGAR (viene un cliente)", "IrEntregar", 134, 107, 10, 6, 52),
+                               Boton("BITÁCORA (ver lo registrado)", "IrMovimientos", 247, 104, 10, 6, 52)], w1, 1034, 12, 10, 10, "206.25")
+    agregar_botones("INICIO", [Boton("5 · CERRAR MES", "CerrarMes", 21, 330, 20, 6, 52)], w1, 1037, 15, 13, 13, "499.35")
 
     # ---------- hoja nueva MOVIMIENTOS (sheet8)
     def bot(texto, macro, x, ancho, fila_idx, y1, y2, mt="41.25"):
@@ -568,20 +579,19 @@ def main(orig, bas, modelo, salida):
         return b
 
     w_mov = [px(c) for c in (14.7109375, 16.7109375, 12.7109375, 11.7109375, 12.7109375, 16.7109375, 13.7109375, 26.7109375, 15.7109375, 30.7109375, 24.7109375, 50.7109375, 54.7109375, 52.7109375, 24.7109375)]
-    w_ven = [px(c) for c in (16.7109375, 14.7109375, 34.7109375, 40.7109375, 18.7109375, 14.7109375, 18.7109375, 60.7109375)]
-    w_peg = [px(c) for c in [24.7109375, 18.7109375, 30.7109375, 16.7109375, 30.7109375, 16.7109375] + [16.7109375] * 6 + [40.7109375]]
+    w_ent = [px(c) for c in (24.7109375, 26.7109375, 34.7109375, 40.7109375, 16.7109375, 18.7109375, 36.7109375, 56.7109375)]
+    w_reg = [px(c) for c in (18.7109375, 18.7109375, 28.7109375, 28.7109375, 36.7109375, 16.7109375, 16.7109375, 34.7109375, 40.7109375, 60.7109375)]
     nuevas = [
-        ("MOVIMIENTOS", 8, 101, "Hoja8", w_mov, hoja_movimientos,
-         [bot("← INICIO", "IrInicio", 4, 110, 2, 4, 36), bot("VENTANILLA (entrega por RUT)", "IrVentanilla", 118, 190, 2, 4, 36),
-          bot("PEGAR TABLA DEL CORREO", "IrPegarCorreo", 314, 190, 2, 4, 36), bot("BUSCAR FOLIO", "BuscarFolio", 510, 110, 2, 4, 36),
-          bot("ANULAR FILA", "AnularFila", 626, 110, 2, 4, 36), bot("RESUMEN DEL MES", "ResumenMes", 742, 140, 2, 4, 36),
-          bot("AGREGAR A LA BITÁCORA", "AgregarMovimiento", 4, 210, 8, 4, 36, "190.35"), bot("TRAER DATOS", "TraerDatos", 220, 110, 8, 4, 36, "190.35"),
-          bot("LIMPIAR", "LimpiarFormulario", 336, 100, 8, 4, 36, "190.35")]),
-        ("VENTANILLA", 9, 102, "Hoja9", w_ven, hoja_ventanilla,
-         [bot("← INICIO", "IrInicio", 4, 110, 2, 4, 36), bot("BUSCAR", "BuscarPorRut", 118, 100, 2, 4, 36), bot("MARCAR TODAS", "MarcarTodas", 224, 130, 2, 4, 36),
-          bot("REGISTRAR ENTREGA", "RegistrarEntrega", 360, 180, 2, 4, 36), bot("LIMPIAR", "LimpiarVentanilla", 546, 100, 2, 4, 36)]),
-        ("PEGAR CORREO", 10, 103, "Hoja10", w_peg, hoja_pegar,
-         [bot("← INICIO", "IrInicio", 4, 110, 2, 4, 36), bot("PROCESAR LO PEGADO", "ProcesarPegado", 118, 190, 2, 4, 36), bot("LIMPIAR", "LimpiarPegado", 314, 100, 2, 4, 36)]),
+        ("REGISTRAR", 8, 101, "Hoja8", w_reg, hoja_registrar,
+         [bot("← INICIO", "IrInicio", 4, 110, 2, 4, 36), bot("REVISAR", "RevisarRegistro", 118, 110, 2, 4, 36),
+          bot("REGISTRAR LOS OK", "RegistrarLote", 232, 190, 2, 4, 36), bot("LIMPIAR", "LimpiarRegistro", 428, 100, 2, 4, 36),
+          bot("VER BITÁCORA", "IrMovimientos", 534, 130, 2, 4, 36)]),
+        ("ENTREGAR", 9, 102, "Hoja9", w_ent, hoja_entregar,
+         [bot("← INICIO", "IrInicio", 4, 110, 2, 4, 36), bot("BUSCAR", "BuscarEntrega", 118, 100, 2, 4, 36), bot("VER TODAS LAS PENDIENTES", "VerPendientes", 224, 220, 2, 4, 36),
+          bot("REGISTRAR ENTREGA", "RegistrarEntrega", 450, 180, 2, 4, 36), bot("LIMPIAR", "LimpiarEntrega", 636, 100, 2, 4, 36)]),
+        ("MOVIMIENTOS", 10, 103, "Hoja10", w_mov, hoja_movimientos,
+         [bot("← INICIO", "IrInicio", 4, 110, 2, 4, 36), bot("REGISTRAR", "IrRegistrar", 118, 110, 2, 4, 36), bot("ENTREGAR", "IrEntregar", 232, 110, 2, 4, 36),
+          bot("BUSCAR FOLIO", "BuscarFolio", 346, 110, 2, 4, 36), bot("ANULAR FILA", "AnularFila", 462, 110, 2, 4, 36), bot("RESUMEN DEL MES", "ResumenMes", 578, 140, 2, 4, 36)]),
     ]
     app = get("docProps/app.xml")
     for nombre, n, rid_wb, code, widths, constructor, botones in nuevas:
@@ -637,9 +647,9 @@ def main(orig, bas, modelo, salida):
         (">Las hojas están protegidas: todo se opera con los botones. Antes de consolidar o dar de baja se guarda un respaldo en la carpeta \"Respaldos\", junto a este archivo.<",
          ">COLORES: AMARILLO = lo escribes tú · AZUL o BLANCO = lo llena la planilla · VERDE = OK · ROJO = error o revisar · ÁMBAR = pendiente · Hojas protegidas: todo con botones, con respaldo automático<", "inicio footer"),
         (">Versión 1.0 · diciembre 2026 · Tesorería SERVIU RM<", ">Versión %s · diciembre 2026 · Tesorería SERVIU RM<" % VERSION, "inicio B25"),
-        (">FLUJO MENSUAL — sigue los pasos en orden<", ">FIN DE MES — sigue los pasos en orden (el día a día se registra arriba, en MOVIMIENTOS)<", "inicio B12"),
+        (">FLUJO MENSUAL — sigue los pasos en orden<", ">FIN DE MES — sigue los pasos en orden (el día a día se registra arriba: REGISTRAR y ENTREGAR)<", "inicio B12"),
         (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
-         ">Base maestra de las boletas en custodia. Cambia solo con CONSOLIDAR ARQUEO, PROCESAR BAJAS y CERRAR MES (el día a día se anota en MOVIMIENTOS). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
+         ">Base maestra de las boletas en custodia. Cambia solo con CONSOLIDAR ARQUEO, PROCESAR BAJAS y CERRAR MES (el día a día se anota en REGISTRAR y ENTREGAR). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",
          ">QUÉ HACER AQUÍ:  1) IMPRIMIR LISTA y busca cada documento en las cajas  ·  2) En la columna amarilla RESULTADO elige ENCONTRADO o NO ENCONTRADO (puedes hacerlo por partes)  ·  3) Vuelve a INICIO y presiona 3 · CONSOLIDAR ARQUEO.   Alerta: INCIDENCIA PREVIA = ya se buscó antes y no estaba · POSIBLE REFOLIADO = mismo N° de documento y RUT que otro folio ya en CUSTODIA.<", "arq A2"),
     ]
@@ -687,7 +697,8 @@ def main(orig, bas, modelo, salida):
     modulos = [("ThisWorkbook", True, (attrs_doc("ThisWorkbook", BASE_WORKBOOK) + THISWB_CODIGO).encode("cp1252"))]
     for nombre, ruta in ruta_hoja.items():
         code = re.search(r'<sheetPr codeName="([^"]+)"', get(ruta)).group(1)
-        modulos.append((code, True, (attrs_doc(code, BASE_SHEET) + (EVENTO_MOVIMIENTOS if nombre == "MOVIMIENTOS" else "")).encode("cp1252")))
+        evento = {"REGISTRAR": EVENTO_REGISTRAR, "ENTREGAR": EVENTO_ENTREGAR}.get(nombre, "")
+        modulos.append((code, True, (attrs_doc(code, BASE_SHEET) + evento).encode("cp1252")))
     modulos.append(("modCustodia", False, open(bas, "rb").read()))
     put("xl/vbaProject.bin", construir_vba(modelo, modulos))
     print("hojas:", {n: re.search(r'<sheetPr codeName="([^"]+)"', get(r)).group(1) for n, r in ruta_hoja.items()})

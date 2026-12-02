@@ -24,21 +24,21 @@ def construir():
 
     # ---- carril B: día a día
     p.nota(60, 270, 300, "REGLA DE ORO\nCUSTODIA = foto del último arqueo. Durante el mes NO se toca: todo lo que entra, sale o cambia se anota en la BITÁCORA y se aplica al CERRAR MES.", 12, "espera")
-    p.caja("b1", 380, 270, 1100, "Tesorería registra cada correo en la hoja MOVIMIENTOS:  FORMULARIO (un folio: qué llegó · cuál boleta · quién retira)  ·  PEGAR TABLA DEL CORREO (la tabla completa, detecta el tipo)  ·  VENTANILLA (un cliente retira por RUT)",
+    p.caja("b1", 380, 270, 1100, "Tesorería usa dos pantallas:  REGISTRAR (llegó un correo: Tipo, N° y fecha una sola vez + los folios; la planilla trae los datos y dice qué pasará)  ·  ENTREGAR (viene un cliente: RUT, folio o N° de documento + quién retira)",
            "planilla", 13, titulo="REGISTRAR EL MOVIMIENTO (todo llega por correo, con un N° de documento de Garantías)")
     for i in range(5):
         x, y, w, h = p.anchor["a%d" % i]
         p.flecha([(x + w / 2, y + h), (x + w / 2, 270)])
     hd = p.decision("d1", 580, 372, 400, "¿La planilla lo acepta?\n(folio existe, sin duplicados, fechas, N°, RUT)", 12)
     p.flecha([(580, 352), (580, 372)])  # desde b1
-    p.caja("e1", 840, 384, 330, "NO se agrega nada. El motivo aparece en el formulario (ej. «ya está en CUSTODIA», «falta el N°»). Corriges y repites.", "error", 12, titulo="Error: no se agrega")
+    p.caja("e1", 840, 384, 330, "NO se registra esa fila. El motivo aparece en la columna Resultado (ej. «ya está en CUSTODIA», «no existe»). Corriges y repites; las demás sí se registran.", "error", 12, titulo="Error: no se agrega")
     p.flecha([(780, 372 + hd / 2), (840, 372 + hd / 2)], "NO", color="#C00000", lx=796, ly=372 + hd / 2 - 6)
     yb = 372 + hd + 26
     p.caja("b2", 380, yb, 400, "Una fila por folio con su ESTADO: Ingresado · Pendiente de retiro · Retirada · Prórroga · Reingresada.\nCada fila indica si Contabilidad ya lo refleja: OK · ESPERADO (posterior al corte) · REVISAR.",
            "ok", 12, titulo="Queda en la BITÁCORA (solo lectura)")
     p.flecha([(580, 372 + hd), (580, yb)], "SÍ", color="#375623", lx=590, ly=372 + hd + 16)
-    p.caja("b3", 810, yb, 330, "Llega un cliente a buscar boletas: escribes su RUT → aparecen sus boletas (primero las pendientes) → marcas SÍ → anotas UNA vez nombre, RUT y fecha de quien retira → quedan Retiradas.",
-           "usuario", 12, titulo="VENTANILLA (entrega por RUT)")
+    p.caja("b3", 810, yb, 330, "Escribes el RUT, un folio o el N° de documento → aparecen sus boletas, las pendientes ya marcadas «SÍ» → anotas UNA vez nombre, RUT y fecha de quien retira → quedan Retiradas.",
+           "usuario", 12, titulo="ENTREGAR (viene un cliente)")
     p.caja("b4", 1170, yb, 310, "Si te equivocaste: ANULAR FILA (solo filas abiertas).  Para consultar: BUSCAR FOLIO y RESUMEN DEL MES.  Nada de esto modifica CUSTODIA.",
            "accion", 12, titulo="Corregir y consultar")
     p.nota(60, yb, 300, "DEVOLUCIÓN o COBRO: primero queda «Pendiente de retiro» (sigue en la caja). Cuando se retira se anotan fecha, nombre y RUT y pasa a «Retirada».", 12, "usuario")
@@ -66,9 +66,9 @@ def construir():
 
     # ---- carril D: hojas
     hojas = [("INICIO", "Portada: 5 pasos, su estado y el SIGUIENTE PASO", "planilla"),
-             ("MOVIMIENTOS", "Formulario arriba + bitácora del mes (solo lectura)", "usuario"),
-             ("VENTANILLA", "Entrega por RUT: lista, marcar y registrar quién retira", "usuario"),
-             ("PEGAR CORREO", "Pegas la tabla del correo y arma las filas", "usuario"),
+             ("REGISTRAR", "Llegó un correo: Tipo · N° · fecha + folios; trae los datos y dice qué pasará", "usuario"),
+             ("ENTREGAR", "Viene un cliente: RUT, folio o N° docto + quién retira", "usuario"),
+             ("MOVIMIENTOS", "Bitácora del mes y contadores (solo lectura)", "dato"),
              ("GLOBAL", "Base de Contabilidad del mes. NUNCA se modifica", "dato"),
              ("CUSTODIA", "Base maestra: boletas verificadas (foto del último arqueo)", "dato"),
              ("POR ARQUEAR", "GLOBAL − CUSTODIA − lo explicado: se busca en las cajas", "planilla"),
