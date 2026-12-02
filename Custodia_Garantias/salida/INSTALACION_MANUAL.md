@@ -1,6 +1,6 @@
 # Instalación manual (sin PowerShell) — unos 10 minutos
 
-> **Importante (v2.1):** este método solo instala el **código**. Las hojas **INGRESOS** y **SALIDAS** y los botones nuevos (IMPRIMIR LISTA, INGRESOS, SALIDAS, VENCIDAS) vienen únicamente en el `.xlsm` ya armado. Úsalo como respaldo solo si ese archivo no abre.
+> **Importante (v2.1):** este método solo instala el **código**. La hoja **MOVIMIENTOS**, los colores de vencimiento y los botones nuevos (IMPRIMIR LISTA, INGRESOS Y SALIDAS) vienen únicamente en el `.xlsm` ya armado. Úsalo como respaldo solo si ese archivo no abre.
 
 > **Opción rápida:** si recibiste ya armado `CONTROL_CUSTODIA_GARANTIAS.xlsm` (se generó sin Excel y **no se ha abierto aún en Excel real**), ábrelo directamente (clic derecho → Propiedades → *Desbloquear*; luego **Habilitar contenido**) y salta a la sección **C**. Si Excel dice que el archivo está dañado y ofrece repararlo, o los botones no responden, usa el método de abajo (A y B).
 

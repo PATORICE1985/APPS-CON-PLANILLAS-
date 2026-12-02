@@ -1,8 +1,8 @@
-"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 2.1).
+"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 2.2).
 
 Toma la planilla original (.xlsx) y le agrega: el proyecto VBA (construido según MS-OVBA a partir de un modelo real
-creado por Excel), las hojas INGRESOS y SALIDAS, los botones nuevos (IMPRIMIR LISTA, INGRESOS, SALIDAS, VENCIDAS),
-la línea de aviso de boletas vencidas en INICIO, el motivo CANJE y los demás cambios aprobados.
+creado por Excel), la hoja MOVIMIENTOS (libro de ingresos y salidas), los botones nuevos (IMPRIMIR LISTA, INGRESOS Y SALIDAS),
+la línea de estado de movimientos en INICIO, los colores de vencimiento en CUSTODIA, el motivo CANJE y los demás cambios aprobados.
 El original NO se modifica. Uso:
     python3 -I armar_xlsm.py original.xlsx modCustodia.bas modelo_vbaProject.bin salida.xlsm
 """
@@ -23,7 +23,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "2.1"
+VERSION = "2.2"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -178,19 +178,32 @@ def letra(i):  # 1 -> A
     return chr(64 + i)
 
 
-def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, ncols):
-    """cols: lista de (ancho, estilo_col, encabezado, estilo_encabezado)."""
+def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, ncols, x_split=0, nota4=None, cf_xml=""):
+    """cols: lista de (ancho, estilo_col, encabezado, estilo_encabezado). x_split: columnas congeladas a la izquierda."""
+    nota4 = nota4 or {}
     s = CABECERA_HOJA.replace("@UID@", guid())
     s += '<sheetPr codeName="%s"/><dimension ref="A1:%s5"/>' % (codename, letra(ncols))
-    s += ('<sheetViews><sheetView showGridLines="0" zoomScale="90" zoomScaleNormal="90" workbookViewId="0"><pane ySplit="5" topLeftCell="A6" '
-          'activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/></sheetView></sheetViews>'
-          '<sheetFormatPr baseColWidth="10" defaultColWidth="9.140625" defaultRowHeight="15" x14ac:dyDescent="0.25"/><cols>')
+    if x_split:
+        pane = ('<pane xSplit="%d" ySplit="5" topLeftCell="%s6" activePane="bottomRight" state="frozen"/>'
+                '<selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight"/>' % (x_split, letra(x_split + 1)))
+    else:
+        pane = '<pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>'
+    s += ('<sheetViews><sheetView showGridLines="0" zoomScale="90" zoomScaleNormal="90" workbookViewId="0">%s</sheetView></sheetViews>'
+          '<sheetFormatPr baseColWidth="10" defaultColWidth="9.140625" defaultRowHeight="15" x14ac:dyDescent="0.25"/><cols>' % pane)
     for i, (w, est, _, _) in enumerate(cols, start=1):
         s += '<col min="%d" max="%d" width="%s" style="%d" customWidth="1"/>' % (i, i, w, est)
     s += '</cols><sheetData>'
+
     # filas 1-4: celdas explícitas sin relleno, para que el color de edición de las columnas no invada el título
     def vacias(fila, desde=2):
-        return "".join('<c r="%s%d" s="3"/>' % (letra(i), fila) for i in range(desde, ncols + 1))
+        out = ""
+        for i in range(desde, ncols + 1):
+            ref = "%s%d" % (letra(i), fila)
+            if fila == 4 and letra(i) in nota4:
+                out += celda_txt(ref, 2, nota4[letra(i)])
+            else:
+                out += '<c r="%s" s="3"/>' % ref
+        return out
     s += '<row r="1" spans="1:%d" ht="23.25" x14ac:dyDescent="0.35">%s%s</row>' % (ncols, celda_txt("A1", 8, titulo), vacias(1))
     s += '<row r="2" spans="1:%d" x14ac:dyDescent="0.25">%s%s</row>' % (ncols, celda_txt("A2", 2, descripcion), vacias(2))
     s += '<row r="3" spans="1:%d" ht="30" customHeight="1" x14ac:dyDescent="0.25">%s</row>' % (ncols, vacias(3, 1))
@@ -200,6 +213,7 @@ def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, n
         s += celda_txt("%s5" % letra(i), est_enc, enc)
     s += '</row></sheetData>'
     s += '<sheetProtection password="CF57" sheet="1" objects="1" scenarios="1" formatColumns="0" autoFilter="0"/>'
+    s += cf_xml
     s += '<dataValidations count="%d">%s</dataValidations>' % (len(validaciones), "".join(validaciones))
     s += '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
     s += '<drawing r:id="rId1"/><legacyDrawing r:id="rId2"/>'
@@ -221,30 +235,72 @@ def dv(tipo, sqref, error_titulo, error, formula1, operador=None, estilo=None, p
     return '<dataValidation %s><formula1>%s</formula1></dataValidation>' % (a, esc(formula1) if tipo == "list" else formula1)
 
 
-def hoja_ingresos():
-    est = [7, 7, 24, 7, 7, 7, 7, 21, 21, 22, 24, 7, 7, 24, 7, 23, 22]
-    cols = [(ANCHOS_STD[i], est[i], HEAD_STD[i], 9) for i in range(17)]
-    cols += [(16.7109375, 7, "Reemplaza al folio (canje)", 10), (36.7109375, 24, "Observación", 10), (60.7109375, 3, "Resultado del registro", 9)]
-    vals = [
-        dv("list", "M6:M2000", "Valor no válido", "Usa V (vigente) o S (sin certificar).", '"V,S"', prompt_titulo="Es", prompt="V = vigente · S = sin certificar"),
-        dv("list", "O6:O2000", "Moneda", "Contabilidad usa U.F. o PESOS CHILENOS. ¿Seguro que quieres otro valor?", '"U.F.,PESOS CHILENOS"', estilo="warning"),
-        dv("whole", "L6:L2000 R6:R2000", "Folio", "El folio debe ser un número entero.", "0", operador="greaterThan"),
-        dv("date", "H6:I2000", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan"),
-        dv("decimal", "P6:Q2000", "Monto", "El monto debe ser un número.", "0", operador="greaterThanOrEqual"),
-    ]
-    return cols, vals
+LIMITE_FILAS = 3000
 
 
-def hoja_salidas():
-    cols = [(12.7109375, 7, "Folio", 10), (18.7109375, 7, "Motivo", 10), (18.7109375, 21, "Fecha de salida (vacío = hoy)", 10),
-            (52.7109375, 24, "Observación", 10), (70.7109375, 3, "Resultado del registro", 9)]
-    vals = [
-        dv("list", "B6:B2000", "Valor no válido", "Usa la lista: COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO.", LISTA_MOTIVOS,
-           prompt_titulo="Motivo de la salida", prompt="Elige el motivo. OTRO y CANJE exigen detalle en Observación."),
-        dv("whole", "A6:A2000", "Folio", "El folio debe ser un número entero.", "0", operador="greaterThan"),
-        dv("date", "C6:C2000", "Fecha", "Escribe una fecha válida (dd-mm-aaaa) que no sea futura.", "36526", operador="greaterThan"),
+def hoja_movimientos():
+    """Libro de movimientos: A:J = movimiento (K:Z = datos de la boleta, las 17 de Contabilidad sin el Folio)."""
+    cols = [
+        (16.7109375, 21, "Fecha del movimiento (vacío = hoy)", 10),
+        (11.7109375, 7, "Tipo", 10),
+        (11.7109375, 7, "Folio", 10),
+        (15.7109375, 7, "Motivo (solo SALIDAS)", 10),
+        (14.7109375, 7, "Reemplaza al folio (canje)", 10),
+        (18.7109375, 24, "N° de oficio / solicitud", 10),
+        (26.7109375, 24, "Persona o empresa que entrega / retira", 10),
+        (34.7109375, 24, "Observación", 10),
+        (24.7109375, 3, "Registro", 9),
+        (52.7109375, 3, "Estado frente a la GLOBAL", 9),
     ]
-    return cols, vals
+    est = [7, 7, 24, 7, 7, 7, 7, 21, 21, 22, 24, None, 7, 24, 7, 23, 22]          # estilos de A:Q (L = Folio no se repite)
+    for i in range(17):
+        if i == 11:
+            continue
+        cols.append((ANCHOS_STD[i], est[i], HEAD_STD[i], 9))
+    n = LIMITE_FILAS
+    vals = [
+        dv("list", "B6:B%d" % n, "Tipo", "Elige INGRESO o SALIDA.", '"INGRESO,SALIDA"', prompt_titulo="Tipo de movimiento",
+           prompt="INGRESO: llega una boleta a custodia · SALIDA: sale una boleta de custodia"),
+        dv("list", "D6:D%d" % n, "Motivo", "Usa la lista: COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO.", LISTA_MOTIVOS,
+           prompt_titulo="Motivo de la salida", prompt="Solo para SALIDAS. OTRO y CANJE exigen detalle en Observación."),
+        dv("whole", "C6:C%d E6:E%d" % (n, n), "Folio", "El folio debe ser un número entero.", "0", operador="greaterThan"),
+        dv("date", "A6:A%d R6:S%d" % (n, n), "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan"),
+        dv("list", "V6:V%d" % n, "Es", "Usa V (vigente) o S (sin certificar).", '"V,S"', prompt_titulo="Es", prompt="V = vigente · S = sin certificar"),
+        dv("list", "X6:X%d" % n, "Moneda", "Contabilidad usa U.F. o PESOS CHILENOS. ¿Seguro que quieres otro valor?", '"U.F.,PESOS CHILENOS"', estilo="warning"),
+        dv("decimal", "Y6:Z%d" % n, "Monto", "El monto debe ser un número.", "0", operador="greaterThanOrEqual"),
+    ]
+    n_ = n
+    cf = (
+        '<conditionalFormatting sqref="J6:J%d">'
+        '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($J6,2)="OK"</formula></cfRule>'
+        '<cfRule type="expression" dxfId="7" priority="2"><formula>LEFT($J6,7)="REVISAR"</formula></cfRule>'
+        '<cfRule type="expression" dxfId="13" priority="3"><formula>LEFT($J6,8)="ESPERADO"</formula></cfRule></conditionalFormatting>'
+        '<conditionalFormatting sqref="I6:I%d"><cfRule type="expression" dxfId="7" priority="4"><formula>LEFT($I6,5)="ERROR"</formula></cfRule></conditionalFormatting>'
+        '<conditionalFormatting sqref="A6:H%d K6:Z%d"><cfRule type="expression" dxfId="11" priority="5"><formula>LEFT($I6,10)="REGISTRADO"</formula></cfRule></conditionalFormatting>'
+        % (n_, n_, n_, n_))
+    nota4 = {"A": "MOVIMIENTO (una fila por ingreso o salida)", "K": "DATOS DE LA BOLETA: obligatorios en un INGRESO (Docto., Emisor, R.U.T., Deudor, F.Término, Moneda y montos); en una SALIDA se completan solos"}
+    return cols, vals, cf, nota4
+
+
+# CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para ingresos manuales
+CF_CUSTODIA = (
+    '<conditionalFormatting sqref="I6:I100000">'
+    '<cfRule type="expression" dxfId="7" priority="1"><formula>AND($I6&gt;=TODAY(),$I6&lt;=TODAY()+30)</formula></cfRule>'
+    '<cfRule type="expression" dxfId="8" priority="2"><formula>AND($I6&gt;TODAY()+30,$I6&lt;=TODAY()+60)</formula></cfRule>'
+    '<cfRule type="expression" dxfId="9" priority="3"><formula>AND($I6&gt;TODAY()+60,$I6&lt;=TODAY()+90)</formula></cfRule>'
+    '<cfRule type="expression" dxfId="10" priority="4"><formula>AND($I6&lt;&gt;"",$I6&lt;TODAY())</formula></cfRule></conditionalFormatting>'
+    '<conditionalFormatting sqref="A6:T100000"><cfRule type="expression" dxfId="14" priority="5"><formula>LEFT($T6,7)="INGRESO"</formula></cfRule></conditionalFormatting>'
+)
+DXFS_NUEVOS = (
+    '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'   # 7  vence <= 30 d / REVISAR / ERROR
+    '<dxf><font><color rgb="FF833C0B"/></font><fill><patternFill><bgColor rgb="FFF8CBAD"/></patternFill></fill></dxf>'       # 8  31-60 d
+    '<dxf><font><color rgb="FF7F6000"/></font><fill><patternFill><bgColor rgb="FFFFF2CC"/></patternFill></fill></dxf>'       # 9  61-90 d
+    '<dxf><font><color rgb="FF7F7F7F"/></font><fill><patternFill><bgColor rgb="FFEDEDED"/></patternFill></fill></dxf>'       # 10 ya vencida (informativo)
+    '<dxf><font><color rgb="FF595959"/></font><fill><patternFill><bgColor rgb="FFF2F2F2"/></patternFill></fill></dxf>'       # 11 fila registrada (libro)
+    '<dxf><font><b/><color rgb="FF006100"/></font><fill><patternFill><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf>'   # 12 OK
+    '<dxf><font><color rgb="FF9C5700"/></font><fill><patternFill><bgColor rgb="FFFFEB9C"/></patternFill></fill></dxf>'       # 13 ESPERADO
+    '<dxf><fill><patternFill><bgColor rgb="FFE2EFDA"/></patternFill></fill></dxf>'                                           # 14 ingreso manual
+)
 
 
 # ============================================================ proyecto VBA
@@ -309,6 +365,9 @@ def main(orig, bas, modelo, salida):
     assert m.group(1) == "21"
     st = st.replace(m.group(0), '<cellXfs count="25">', 1)
     st = una_vez(st, "</cellXfs>", XFS_NUEVOS + "</cellXfs>", "xfs nuevos")
+    assert '<dxfs count="7">' in st
+    st = st.replace('<dxfs count="7">', '<dxfs count="15">', 1)
+    st = una_vez(st, "</dxfs>", DXFS_NUEVOS + "</dxfs>", "dxfs nuevos")
     put("xl/styles.xml", st)
 
     # ---------- hojas existentes: rutas
@@ -365,36 +424,31 @@ def main(orig, bas, modelo, salida):
     w2 = [px(w) for w in ANCHOS_STD + [40.7109375, 16.7109375, 30.7109375]]
     agregar_botones("POR ARQUEAR", [Boton("IMPRIMIR LISTA", "ImprimirPorArquear", 452, 142, 2, 4, 36)], w2, 2052, 6, 4, 4, "41.25")
 
-    # ---------- INICIO: botones INGRESOS / SALIDAS / VENCIDAS y línea de aviso (fila 11)
+    # ---------- INICIO: botón INGRESOS Y SALIDAS y línea de estado de movimientos (fila 11)
     w1 = [px(w) for w in (2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375,
                            13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625)]
     vml1 = get("xl/drawings/" + objetivos(ruta_hoja["INICIO"])["vmlDrawing"])
     mt = re.findall(r"margin-top:([\d.]+)pt", vml1)[-1]          # misma altura que el botón HISTORIAL BAJAS
-    agregar_botones("INICIO", [Boton("INGRESOS", "IrIngresos", 827, 127, 21, 6, 40), Boton("SALIDAS", "IrSalidas", 962, 127, 21, 6, 40),
-                               Boton("VENCIDAS", "VerVencidas", 1097, 127, 21, 6, 40)], w1, 1034, 12, 10, 10, mt)
+    agregar_botones("INICIO", [Boton("INGRESOS Y SALIDAS", "IrMovimientos", 827, 260, 21, 6, 40)], w1, 1034, 12, 10, 10, mt)
     s1 = get(ruta_hoja["INICIO"])
     fila11 = ('<row r="11" spans="2:18" ht="24" customHeight="1" x14ac:dyDescent="0.25">' +
-              celda_txt("B11", 15, "Aviso de boletas vencidas en CUSTODIA: se actualiza al abrir el libro y después de cada proceso.") +
+              celda_txt("B11", 15, "Movimientos del día: aún no hay ingresos ni salidas registrados (botón INGRESOS Y SALIDAS).") +
               "".join('<c r="%s11" s="15"/>' % letra(i) for i in range(3, 19)) + "</row>")
     s1 = una_vez(s1, '<row r="12" ', fila11 + '<row r="12" ', "fila 11")
     s1 = una_vez(s1, '<mergeCells count="28">', '<mergeCells count="29"><mergeCell ref="B11:R11"/>', "merge 11")
     put(ruta_hoja["INICIO"], s1)
 
-    # ---------- hojas nuevas INGRESOS (sheet8) y SALIDAS (sheet9)
-    nuevas = [("INGRESOS", 8, 101, "Hoja8", hoja_ingresos(),
-               "INGRESOS — BOLETAS QUE LLEGAN A CUSTODIA",
-               "Una boleta por fila (o pega filas con las columnas de Contabilidad). Obligatorios: Folio, Docto., Emisor, R.U.T., Deudor, F.Término, Moneda y montos. "
-               "Si es un CANJE anota en «Reemplaza al folio» el folio de la boleta que sale. Luego presiona REGISTRAR INGRESOS.",
-               "REGISTRAR INGRESOS", "RegistrarIngresos"),
-              ("SALIDAS", 9, 102, "Hoja9", hoja_salidas(),
-               "SALIDAS — BOLETAS QUE SALEN DE CUSTODIA",
-               "Escribe el folio, elige el motivo (COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO) y presiona REGISTRAR SALIDAS. "
-               "Fecha vacía = hoy. Con OTRO o CANJE escribe el detalle en Observación.",
-               "REGISTRAR SALIDAS", "RegistrarSalidas")]
+    # ---------- hoja nueva MOVIMIENTOS (sheet8)
+    cols_m, vals_m, cf_m, nota4_m = hoja_movimientos()
+    nuevas = [("MOVIMIENTOS", 8, 101, "Hoja8", (cols_m, vals_m),
+               "MOVIMIENTOS — INGRESOS Y SALIDAS DE BOLETAS (LIBRO DE REGISTRO)",
+               "Una fila por movimiento. INGRESO: llena el folio, la justificación y los datos de la boleta (columnas K a Z); si es un canje anota en «Reemplaza al folio» "
+               "el folio de la boleta que sale. SALIDA: folio, motivo y justificación. Luego presiona REGISTRAR MOVIMIENTOS: CUSTODIA se actualiza al instante.",
+               "REGISTRAR MOVIMIENTOS", "RegistrarMovimientos")]
     app = get("docProps/app.xml")
     for nombre, n, rid_wb, code, (cols, vals), titulo, desc, txt_btn, macro in nuevas:
         widths = [px(c[0]) for c in cols]
-        botones = [Boton("← INICIO", "IrInicio", 4, 110, 2, 4, 36), Boton(txt_btn, macro, 124, 190, 2, 4, 36), Boton("BUSCAR FOLIO", "BuscarFolio", 324, 120, 2, 4, 36)]
+        botones = [Boton("← INICIO", "IrInicio", 4, 110, 2, 4, 36), Boton(txt_btn, macro, 124, 220, 2, 4, 36), Boton("BUSCAR FOLIO", "BuscarFolio", 352, 120, 2, 4, 36)]
         id0 = n * 1024 + 1
         rl = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
               '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing%d.vml"/>'
@@ -407,7 +461,7 @@ def main(orig, bas, modelo, salida):
             dibujos += d
             vmls += v
             rl, ct = nueva_ctrlprop(rl, rid, ct)
-        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols)))
+        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=3, nota4=nota4_m, cf_xml=cf_m))
         put("xl/worksheets/_rels/sheet%d.xml.rels" % n, rl)
         put("xl/drawings/drawing%d.xml" % n,
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
@@ -421,8 +475,8 @@ def main(orig, bas, modelo, salida):
         wbx = una_vez(wbx, "</sheets>", '<sheet name="%s" sheetId="%d" r:id="rId%d"/></sheets>' % (nombre, n, rid_wb), "sheets")
         ruta_hoja[nombre] = "xl/worksheets/sheet%d.xml" % n
         app = una_vez(app, "</vt:vector></TitlesOfParts>", "<vt:lpstr>%s</vt:lpstr></vt:vector></TitlesOfParts>" % nombre, "app titles")
-    app = una_vez(app, "<vt:i4>7</vt:i4>", "<vt:i4>9</vt:i4>", "app count")
-    app = una_vez(app, '<vt:vector size="7" baseType="lpstr">', '<vt:vector size="9" baseType="lpstr">', "app size")
+    app = una_vez(app, "<vt:i4>7</vt:i4>", "<vt:i4>8</vt:i4>", "app count")
+    app = una_vez(app, '<vt:vector size="7" baseType="lpstr">', '<vt:vector size="8" baseType="lpstr">', "app size")
     put("docProps/app.xml", app)
 
     # ---------- libro: nombre oculto de la fecha de corte; filtro de HISTORIAL (A5:W6)
@@ -443,7 +497,9 @@ def main(orig, bas, modelo, salida):
         (">Documentos que están en CUSTODIA pero Contabilidad ya no informa (devueltos o hechos efectivos). Marca DAR DE BAJA y presiona PROCESAR BAJAS dentro de la hoja.<",
          ">Documentos que están en CUSTODIA pero Contabilidad ya no informa. Elige el motivo en ACCIÓN (COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO) y presiona PROCESAR BAJAS dentro de la hoja.<", "inicio H19"),
         (">Versión 1.0 · diciembre 2026 · Tesorería SERVIU RM<", ">Versión %s · diciembre 2026 · Tesorería SERVIU RM<" % VERSION, "inicio B25"),
-        (">CONSULTAS<", ">CONSULTAS Y MOVIMIENTOS DEL DÍA (ingresos, salidas y vencidas)<", "inicio B21"),
+        (">CONSULTAS<", ">CONSULTAS Y MOVIMIENTOS DEL DÍA (ingresos y salidas)<", "inicio B21"),
+        (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
+         ">Base maestra de las boletas en custodia: crece con CONSOLIDAR ARQUEO y con los INGRESOS de MOVIMIENTOS; baja con PROCESAR BAJAS y las SALIDAS. Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",
          ">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO. Para llevar la lista a las cajas usa IMPRIMIR LISTA.<", "arq A2"),
     ]
@@ -468,6 +524,11 @@ def main(orig, bas, modelo, salida):
     b = una_vez(b, '<cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>"DAR DE BAJA"</formula></cfRule>',
                 '<cfRule type="cellIs" dxfId="0" priority="1" operator="notEqual"><formula>""</formula></cfRule>', "bajas cf")
     put(ruta_hoja["BAJAS"], b)
+
+    # ---------- CUSTODIA: colores de vencimiento (solo se agrega el formato condicional; los datos no cambian)
+    c3 = get(ruta_hoja["CUSTODIA"])
+    c3 = una_vez(c3, '<pageMargins left="0.7"', CF_CUSTODIA + '<pageMargins left="0.7"', "cf custodia")
+    put(ruta_hoja["CUSTODIA"], c3)
 
     put("xl/sharedStrings.xml", ss)
     put("xl/workbook.xml", wbx)
