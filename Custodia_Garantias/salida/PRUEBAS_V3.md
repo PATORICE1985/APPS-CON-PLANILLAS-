@@ -14,7 +14,7 @@ El libro trae la GLOBAL de octubre (corte 31-10-2026) y CUSTODIA = 20.214. Presi
 | 1 | Fila 1: fecha 30-11-2026 · INGRESO · N° 2608 · folio 823714. Fila 2: solo folio 823297. **REVISAR Y REGISTRAR** | Las dos quedan *Ingresado*; la fila 2 **repite** fecha, tipo y N°. Frente a la GLOBAL: *ESPERADO (posterior al corte)*. Mensaje: 2 correctas, 0 con error |
 | 2 | Otra fila: INGRESO, 2608, folio 823714 (repetido) | **ERROR**: «ya está registrado como ingreso (fila …)» |
 | 3 | INGRESO del folio 647420 (ya está en CUSTODIA) | **ERROR**: «ya está en CUSTODIA» |
-| 4 | DEVOLUCIÓN · N° 2601 · folio 785011 · fecha 30-11-2026 | *Pendiente de retiro*; la columna *Documento* muestra emisor · deudor · monto |
+| 4 | DEVOLUCIÓN · N° 2601 · folio 785011 · fecha 30-11-2026 | Apenas escribes el folio, la columna *Documento* muestra **emisor · deudor · RUT · monto** (sin presionar nada). Al revisar queda *Pendiente de retiro* |
 | 5 | En esa fila: fecha de retiro 02-12-2026 · nombre «Prueba» · RUT 12.345.678-5. Revisar | *Retirada* |
 | 6 | Misma fila: borra solo el RUT de retiro | **ERROR**: «falta: RUT…» |
 | 7 | REINGRESO del folio 785011 (RUT de retiro puesto de nuevo en la fila 4) | *Reingresada*, y la fila 4 queda «Retirada · luego reingresó» |

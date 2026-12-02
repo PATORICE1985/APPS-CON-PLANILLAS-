@@ -178,11 +178,11 @@ def letra(i):  # 1 -> A
     return chr(64 + i)
 
 
-def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, ncols, x_split=0, nota4=None, cf_xml=""):
+def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, ncols, x_split=0, nota4=None, cf_xml="", ocultas=(), filas_extra="", ultima_fila=5):
     """cols: lista de (ancho, estilo_col, encabezado, estilo_encabezado). x_split: columnas congeladas a la izquierda."""
     nota4 = nota4 or {}
     s = CABECERA_HOJA.replace("@UID@", guid())
-    s += '<sheetPr codeName="%s"/><dimension ref="A1:%s5"/>' % (codename, letra(ncols))
+    s += '<sheetPr codeName="%s"/><dimension ref="A1:%s%d"/>' % (codename, letra(ncols), ultima_fila)
     if x_split:
         pane = ('<pane xSplit="%d" ySplit="5" topLeftCell="%s6" activePane="bottomRight" state="frozen"/>'
                 '<selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight"/>' % (x_split, letra(x_split + 1)))
@@ -191,7 +191,7 @@ def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, n
     s += ('<sheetViews><sheetView showGridLines="0" zoomScale="90" zoomScaleNormal="90" workbookViewId="0">%s</sheetView></sheetViews>'
           '<sheetFormatPr baseColWidth="10" defaultColWidth="9.140625" defaultRowHeight="15" x14ac:dyDescent="0.25"/><cols>' % pane)
     for i, (w, est, _, _) in enumerate(cols, start=1):
-        s += '<col min="%d" max="%d" width="%s" style="%d" customWidth="1"/>' % (i, i, w, est)
+        s += '<col min="%d" max="%d" width="%s" style="%d"%s customWidth="1"/>' % (i, i, w, est, ' hidden="1"' if i in ocultas else "")
     s += '</cols><sheetData>'
 
     # filas 1-4: celdas explícitas sin relleno, para que el color de edición de las columnas no invada el título
@@ -211,7 +211,7 @@ def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, n
     s += '<row r="5" spans="1:%d" ht="32.1" customHeight="1" x14ac:dyDescent="0.25">' % ncols
     for i, (_, _, enc, est_enc) in enumerate(cols, start=1):
         s += celda_txt("%s5" % letra(i), est_enc, enc)
-    s += '</row></sheetData>'
+    s += '</row>' + filas_extra + '</sheetData>'
     s += '<sheetProtection password="CF57" sheet="1" objects="1" scenarios="1" formatColumns="0" autoFilter="0"/>'
     s += cf_xml
     s += '<dataValidations count="%d">%s</dataValidations>' % (len(validaciones), "".join(validaciones))
@@ -236,6 +236,7 @@ def dv(tipo, sqref, error_titulo, error, formula1, operador=None, estilo=None, p
 
 
 LIMITE_FILAS = 6000
+FILA_DATOS_MOV = 6
 
 
 def hoja_movimientos():
@@ -256,6 +257,9 @@ def hoja_movimientos():
         (54.7109375, 3, "Documento (emisor · deudor · monto)", 9),
         (52.7109375, 3, "Frente a la GLOBAL", 9),
         (24.7109375, 3, "Cerrado en", 9),
+        (9.7109375, 3, "pos. CUSTODIA", 9),
+        (9.7109375, 3, "pos. GLOBAL", 9),
+        (9.7109375, 3, "pos. HISTORIAL", 9),
     ]
     n = LIMITE_FILAS
     vals = [
@@ -278,6 +282,32 @@ def hoja_movimientos():
     nota4 = {"A": "DATOS DEL CORREO DE GARANTÍAS (una fila por folio: en las filas siguientes basta el folio, lo demás se repite solo)",
              "G": "RETIRO (solo cuando el documento sale)", "K": "LO COMPLETA LA PLANILLA (no se escribe)"}
     return cols, vals, cf, nota4
+
+
+def formulas_movimientos(n):
+    """Filas 6..n con la columna M (Documento: emisor · deudor · RUT · monto, apenas se escribe el folio) y las auxiliares P:R
+    (posición del folio en CUSTODIA, GLOBAL e HISTORIAL BAJAS). Fórmulas compartidas: el archivo casi no crece."""
+    def pos(hoja):
+        return 'IF($D6="",0,IFERROR(MATCH(--TRIM($D6),%s!$L$6:$L$100000,0),0))' % hoja
+    def dato(hoja, col, p):
+        return "INDEX(%s!$%s$6:$%s$100000,$%s6)" % (hoja, col, col, p)
+    def texto(hoja, p, cola):
+        return (dato(hoja, "D", p) + '&" · "&' + dato(hoja, "G", p) + '&" (RUT "&' + dato(hoja, "E", p) + '&"-"&' + dato(hoja, "F", p) +
+                '&") · $ "&FIXED(' + dato(hoja, "Q", p) + ',0)' + cola)
+    f_doc = ('IF($D6="","",IF($P6>0,' + texto("CUSTODIA", "P", "") + ',IF($Q6>0,' + texto("GLOBAL", "Q", '&" · aún no está en CUSTODIA (datos de la GLOBAL)"') +
+             ',IF($R6>0,' + texto("'HISTORIAL BAJAS'", "R", '&" · ya salió de custodia"') + ',"No está en CUSTODIA, GLOBAL ni historial: revisa el número")))'
+             '&IF($E6<>"","   (antiguo: folio "&$E6&")",""))')
+    grupos = [("M", f_doc), ("P", pos("CUSTODIA")), ("Q", pos("GLOBAL")), ("R", pos("'HISTORIAL BAJAS'"))]
+    filas = []
+    for r in range(FILA_DATOS_MOV, n + 1):
+        celdas = ""
+        for si, (col, f) in enumerate(grupos):
+            if r == FILA_DATOS_MOV:
+                celdas += '<c r="%s%d" s="3"><f t="shared" ref="%s%d:%s%d" si="%d">%s</f></c>' % (col, r, col, r, col, n, si, esc(f))
+            else:
+                celdas += '<c r="%s%d" s="3"><f t="shared" si="%d"/></c>' % (col, r, si)
+        filas.append('<row r="%d" spans="1:18" x14ac:dyDescent="0.25">%s</row>' % (r, celdas))
+    return "".join(filas)
 
 
 # CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para los ingresos de los últimos 45 días
@@ -481,7 +511,8 @@ def main(orig, bas, modelo, salida):
             dibujos += d
             vmls += v
             rl, ct = nueva_ctrlprop(rl, rid, ct)
-        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=4, nota4=nota4_m, cf_xml=cf_m))
+        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=4, nota4=nota4_m, cf_xml=cf_m,
+                                                       ocultas=(16, 17, 18), filas_extra=formulas_movimientos(LIMITE_FILAS), ultima_fila=LIMITE_FILAS))
         put("xl/worksheets/_rels/sheet%d.xml.rels" % n, rl)
         put("xl/drawings/drawing%d.xml" % n,
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
@@ -501,6 +532,7 @@ def main(orig, bas, modelo, salida):
 
     # ---------- libro: nombre oculto de la fecha de corte; filtro de HISTORIAL (A5:W6)
     wbx = una_vez(wbx, "'HISTORIAL BAJAS'!$A$5:$V$6", "'HISTORIAL BAJAS'!$A$5:$W$6", "filtro hist")
+    wbx = una_vez(wbx, '<calcPr calcId="124519"/>', '<calcPr calcId="124519" fullCalcOnLoad="1"/>', "calcPr")
     wbx = una_vez(wbx, "</definedNames>", '<definedName name="FechaCorteGlobal" hidden="1">%d</definedName></definedNames>' % CORTE_SERIAL, "nombre corte")
 
     # ---------- textos compartidos

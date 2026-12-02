@@ -23,7 +23,7 @@ Cada correo de Garantías se anota con **una fila por folio**.
 
 **Qué revisa la planilla** (columna *Aviso*, en palabras simples): que no ingreses un folio que ya está, que no saques uno que no está ni lo saques dos veces, que existan Tipo, fecha y N°, que el RUT del correo coincida con el del folio, que el RUT de quien retira sea válido y que las fechas no estén en el futuro. Una fila con error **no afecta nada**: corrígela (o bórrala con Supr sobre A:J) y vuelve a revisar.
 
-**Columnas que completa sola la planilla:** *Estado*, *Aviso*, *Documento* (emisor · deudor · monto, para ver que es la boleta correcta) y *Frente a la GLOBAL*: **OK** (Contabilidad ya lo refleja), **ESPERADO** (es posterior al corte de la GLOBAL), **REVISAR** (debería estar reflejado y no lo está).
+**Apenas escribes el folio**, la columna *Documento* muestra al instante emisor · deudor · RUT · monto (desde CUSTODIA; si no está ahí, desde la GLOBAL o el historial, o avisa que no existe), para ver que es la boleta correcta. **Al presionar REVISAR Y REGISTRAR** se completan *Estado*, *Aviso* y *Frente a la GLOBAL*: **OK** (Contabilidad ya lo refleja), **ESPERADO** (es posterior al corte de la GLOBAL), **REVISAR** (debería estar reflejado y no lo está).
 
 **Botones de la hoja:** REVISAR Y REGISTRAR · BUSCAR FOLIO (mira en CUSTODIA, bitácora, historial y demás hojas) · **RESUMEN DEL MES** (la cuenta: CUSTODIA + ingresos + reingresos − retiradas − adjuntos, y lo que Contabilidad debería informar frente a lo que informa).
 

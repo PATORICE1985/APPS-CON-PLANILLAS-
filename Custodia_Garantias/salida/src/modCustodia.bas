@@ -767,7 +767,7 @@ Public Sub BuscarFolio()
 
     etapa = "buscando en MOVIMIENTOS"                 ' bitácora: el folio va en la columna D (el antiguo de una prórroga, en la E)
     Set ws = Hoja(H_MOV)
-    n = UltimaFilaDatos(ws, NC_MOV) - FILA_INI + 1
+    n = UltimaFilaDatos(ws, M_OBS) - FILA_INI + 1
     If n > 0 Then
         col = ws.Cells(FILA_INI, 1).Resize(n, NC_MOV).Value2
         For r = 1 To n
@@ -1159,17 +1159,6 @@ Private Function FilaDatos(ByVal k As String, dC As Object, dG As Object, wsC As
     End If
 End Function
 
-' Datos de la boleta para mostrar junto al movimiento: emisor · deudor · monto
-Private Function InfoDoc(ByVal k As String, dC As Object, dG As Object, wsC As Worksheet, wsG As Worksheet) As String
-    Dim ws As Worksheet, fila As Long
-    fila = FilaDatos(k, dC, dG, wsC, wsG, ws)
-    If fila = 0 Then
-        InfoDoc = "(sin datos todavía: llegan con la GLOBAL)"
-    Else
-        InfoDoc = Left$(Txt(ws.Cells(fila, 4).Value2), 28) & " · " & Left$(Txt(ws.Cells(fila, 7).Value2), 34) & " · $ " & FmtMiles(Num(ws.Cells(fila, C_MONTO).Value2))
-    End If
-End Function
-
 ' RUT (plano) del titular del folio, según CUSTODIA o GLOBAL; "" si no hay datos
 Private Function RutDeFolio(ByVal k As String, dC As Object, dG As Object, wsC As Worksheet, wsG As Worksheet) As String
     Dim ws As Worksheet, fila As Long
@@ -1264,7 +1253,7 @@ Private Sub AnalizarBitacora()
     mNIng = 0: mNSal = 0: mNPro = 0: mNRei = 0: mNPend = 0: mNRet = 0: mNErr = 0: mNAb = 0: mNCerr = 0
     mMovOk = 0: mMovRev = 0: mMovEsp = 0
     Set wsM = Hoja(H_MOV): Set wsC = Hoja(H_CUST): Set wsH = Hoja(H_HIST): Set wsG = Hoja(H_GLOBAL)
-    mN = UltimaFilaDatos(wsM, NC_MOV) - FILA_INI + 1
+    mN = UltimaFilaDatos(wsM, M_OBS) - FILA_INI + 1
     If mN <= 0 Then
         mN = 0
         Exit Sub
@@ -1450,7 +1439,6 @@ Private Sub AnalizarBitacora()
             If e <> "" Then
                 mNErr = mNErr + 1
                 mRes(r, 1) = "ERROR": mRes(r, 2) = e
-                mRes(r, 3) = IIf(EsFolioNumerico(k), InfoDoc(k, dC, dG, wsC, wsG), "")
             Else
                 Tocar k, dC, dH
                 If kr <> "" Then Tocar kr, dC, dH
@@ -1472,7 +1460,6 @@ Private Sub AnalizarBitacora()
                 If est = ESTADO_PEND Then mNPend = mNPend + 1
                 If est = ESTADO_RET Then mNRet = mNRet + 1
                 mRes(r, 1) = est: mRes(r, 2) = aviso
-                mRes(r, 3) = InfoDoc(k, dC, dG, wsC, wsG) & IIf(tipo = "PRORROGA", "   (antiguo: folio " & kr & ")", "")
 
                 ' Estado frente a la GLOBAL (el folio nuevo debe estar informado; el que sale o queda adjunto, no)
                 c1 = 0: c2 = 0
@@ -1510,14 +1497,20 @@ Private Function FilaMovVacia(a As Variant, ByVal r As Long) As Boolean
     FilaMovVacia = True
 End Function
 
-' Escribe en la hoja el resultado de AnalizarBitacora: columnas Estado, Aviso, Documento y Frente a la GLOBAL,
-' y los datos que la fila heredó de la de arriba (Tipo, fecha y N° de documento).
+' Escribe en la hoja el resultado de AnalizarBitacora: columnas Estado, Aviso y Frente a la GLOBAL (la columna Documento
+' es una fórmula de la hoja: muestra los datos del folio apenas se escribe), y los datos que la fila heredó de la de
+' arriba (Tipo, fecha y N° de documento).
 Private Sub EscribirBitacora()
-    Dim wsM As Worksheet, r As Long, fila As Long
+    Dim wsM As Worksheet, r As Long, fila As Long, a12() As Variant, a4() As Variant
     If mN = 0 Then Exit Sub
     Set wsM = Hoja(H_MOV)
+    ReDim a12(1 To mN, 1 To 2): ReDim a4(1 To mN, 1 To 1)
+    For r = 1 To mN
+        a12(r, 1) = mRes(r, 1): a12(r, 2) = mRes(r, 2): a4(r, 1) = mRes(r, 4)
+    Next r
     Desproteger wsM
-    wsM.Cells(FILA_INI, M_ESTADO).Resize(mN, 4).Value2 = mRes
+    wsM.Cells(FILA_INI, M_ESTADO).Resize(mN, 2).Value2 = a12
+    wsM.Cells(FILA_INI, M_GLOBAL).Resize(mN, 1).Value2 = a4
     For r = 1 To mN
         fila = FILA_INI + r - 1
         If mHer(r, 1) Then wsM.Cells(fila, M_FECHA).Value2 = mA(r, M_FECHA)
@@ -1564,7 +1557,7 @@ End Sub
 Public Sub IrMovimientos()
     On Error GoTo Fallo
     Application.Goto Hoja(H_MOV).Range("A1"), True
-    Hoja(H_MOV).Cells(UltimaFilaDatos(Hoja(H_MOV), NC_MOV) + 1, 1).Select
+    Hoja(H_MOV).Cells(UltimaFilaDatos(Hoja(H_MOV), M_OBS) + 1, 1).Select
     Exit Sub
 Fallo:
     Msj "No pude abrir la hoja MOVIMIENTOS." & vbCrLf & "Detalle: " & Err.Description, vbExclamation, "Error · v" & VERSION_MACRO

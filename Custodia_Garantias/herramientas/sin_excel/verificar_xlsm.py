@@ -117,6 +117,8 @@ chk(len(mov.data_validations.dataValidation) == 3, "MOVIMIENTOS: 3 validaciones 
 chk(mov.freeze_panes == "E6", "MOVIMIENTOS: paneles congelados (fecha, tipo, N° y folio siempre visibles)")
 chk(mov.protection.sheet, "MOVIMIENTOS protegida (clave tesoreria)")
 sx = zx.read("xl/worksheets/sheet8.xml").decode()
+chk('t="shared" ref="M6:M6000"' in sx and 't="shared" ref="P6:P6000"' in sx and 'fullCalcOnLoad="1"' in zx.read("xl/workbook.xml").decode()
+    and sx.count('hidden="1"') == 3, "MOVIMIENTOS: columna Documento con fórmula (datos al escribir el folio), auxiliares P:R ocultas y recálculo al abrir")
 stx = zx.read("xl/styles.xml").decode()
 xfs = re.findall(r"<xf\b[^>]*?(?:/>|>.*?</xf>)", re.search(r"<cellXfs[^>]*>(.*?)</cellXfs>", stx, re.S).group(1), re.S)
 estilo_col = {int(a): int(b) for a, b in re.findall(r'<col min="(\d+)" max="\1" width="[^"]+" style="(\d+)"', sx)}
