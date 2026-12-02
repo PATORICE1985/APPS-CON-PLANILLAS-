@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<style>
+@page{size:297mm 210mm;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;font-family:Carlito,Calibri,'Segoe UI',Arial,sans-serif;color:#1F2A44}
+.p{width:297mm;height:210mm;page-break-after:always;overflow:hidden;position:relative;padding:0 12mm}
+.top{margin:0 -12mm 4mm;background:#1F3864;color:#fff;padding:3mm 12mm 2.5mm}
+.top h1{margin:0;font-size:19pt}.top div{font-size:9.5pt;color:#D9E2F3;margin-top:.5mm}
+.ft{position:absolute;bottom:3mm;left:12mm;right:12mm;font-size:8pt;color:#7F7F7F;display:flex;justify-content:space-between}
+h2{font-size:12pt;margin:3mm 0 1.5mm;color:#1F3864}
+.cols{display:flex;gap:6mm}.cols>div{flex:1}
+.card{border:1.2px solid #C9D3E6;background:#F7F9FC;border-radius:3mm;padding:2.5mm 3.5mm;font-size:10pt;line-height:1.28}
+.card b.t{display:block;font-size:11pt;color:#1F3864;margin-bottom:1mm}
+.ok{background:#E2EFDA;border-color:#70AD47}.mal{background:#FFC7CE;border-color:#C00000}.amb{background:#FFF2CC;border-color:#BF9000}.you{background:#FFF9D6;border-color:#D6B656}.pl{background:#EEF3FB;border-color:#2F5597}
+ul{margin:1mm 0 0 4mm;padding:0}li{margin:.4mm 0}
+table.cmp{border-collapse:collapse;width:100%;font-size:9.6pt}
+table.cmp th{background:#1F3864;color:#fff;padding:1.6mm 2mm;text-align:left}
+table.cmp td{border:1px solid #C9D3E6;padding:1.5mm 2mm;vertical-align:top}
+/* hoja tipo Excel */
+.xl{border:1.5px solid #8497B0;background:#fff;font-size:9pt}
+.xl .bar{background:#1F3864;color:#fff;padding:1.6mm 3mm;font-size:12.5pt;font-weight:700}
+.xl .sub{font-size:8.6pt;font-style:italic;color:#44546A;padding:1mm 3mm}
+.btns{display:flex;gap:2mm;padding:1.2mm 3mm}
+.btn{border:1px solid #7F7F7F;background:#E7E7E7;padding:1.4mm 3.2mm;font-size:8.8pt;box-shadow:0 1px 0 #999}
+.btn.go{background:#375623;color:#fff;border-color:#375623;font-weight:700}
+.lab{background:#1F3864;color:#fff;font-weight:700;padding:1.3mm 2mm;font-size:8.6pt;display:inline-block;min-width:34mm}
+.inp{background:#FFF9D6;border:1px solid #D6B656;padding:1.3mm 2mm;display:inline-block;min-width:34mm;font-size:9pt}
+.row{padding:.9mm 3mm}
+.hint{background:#EEF3FB;color:#1F3864;padding:1.4mm 3mm;font-size:8.8pt;margin:0 3mm}
+.hint.g{background:#E2EFDA;color:#375623}.hint.r{background:#FFC7CE;color:#9C0006}
+table.g{border-collapse:collapse;width:calc(100% - 6mm);margin:1.5mm 3mm 2mm;font-size:8.4pt}
+table.g th{background:#1F3864;color:#fff;padding:1.1mm 1.4mm;border:1px solid #fff;text-align:center}
+table.g td{border:1px solid #D9D9D9;padding:1mm 1.4mm;height:5.2mm}
+td.y{background:#FFF9D6}td.b{background:#EEF3FB}td.gr{background:#F2F2F2;color:#7F7F7F}
+td.v{background:#E2EFDA;color:#375623;font-weight:700}td.e{background:#FFC7CE;color:#9C0006;font-weight:700}td.a{background:#FFF2CC;color:#7F6000;font-weight:700}
+.tag{display:inline-block;border-radius:2mm;padding:.3mm 1.8mm;font-size:8.2pt;font-weight:700}
+.num{display:inline-block;background:#2F5597;color:#fff;border-radius:50%;width:5.2mm;height:5.2mm;text-align:center;font-weight:700;font-size:9pt;line-height:5.2mm;margin-right:1.5mm}
+.small{font-size:8.8pt;color:#44546A}
+.flow{display:flex;align-items:stretch;gap:2mm;margin:2mm 0}
+.flow .s{flex:1;border-radius:2.5mm;padding:2mm 2.5mm;font-size:9.6pt;line-height:1.25}
+.arr{align-self:center;font-size:15pt;color:#44546A}
+</style></head><body>
+
+<!-- ============ PÁGINA 1 ============ -->
+<div class="p">
+<div class="top"><h1>MAQUETA v5.0 · Día a día más simple: REGISTRAR y ENTREGAR</h1>
+<div>Propuesta para tu aprobación — todavía NO está construida. Los datos de los ejemplos son ficticios.</div></div>
+
+<h2>El problema de hoy</h2>
+<div class="cols">
+<div class="card mal"><b class="t">Demasiados lugares y demasiados campos</b>
+<ul><li>Tres sitios para anotar: formulario de MOVIMIENTOS, PEGAR CORREO y VENTANILLA.</li>
+<li>Un formulario con 11 campos y <b>un folio por vez</b>: escribir, AGREGAR, repetir.</li>
+<li>Cada AGREGAR relee toda la bitácora (lento) y, si falla un detalle, hay que empezar de nuevo.</li>
+<li>No ves qué boleta es hasta que la agregas.</li></ul></div>
+<div class="card ok"><b class="t">Lo que propongo</b>
+<ul><li><b>Dos pantallas</b> según lo que pasó: <b>REGISTRAR</b> («llegó un correo») y <b>ENTREGAR</b> («viene un cliente»).</li>
+<li>MOVIMIENTOS queda como <b>bitácora de solo lectura</b> (ver, anular, resumen).</li>
+<li>Pegas o escribes <b>folios</b>; la planilla trae emisor, deudor, RUT y monto y te dice <b>qué pasará</b> con cada uno <b>antes</b> de registrar.</li>
+<li>Una sola revisión por lote: más rápido y sin filas a medias.</li></ul></div>
+</div>
+
+<h2>Las dos situaciones de todos los días</h2>
+<div class="flow">
+<div class="s you"><b>① LLEGÓ UN CORREO</b><br>ingreso, devolución, cobro, prórroga o reingreso</div><div class="arr">▶</div>
+<div class="s pl"><b>Pantalla REGISTRAR</b><br>Tipo · N° · fecha (una vez) + folios</div><div class="arr">▶</div>
+<div class="s ok"><b>Bitácora</b><br>una fila por folio con su estado</div>
+<div style="width:8mm"></div>
+<div class="s you"><b>② VIENE UN CLIENTE</b><br>a retirar boletas (devolución) o Garantías por un cobro</div><div class="arr">▶</div>
+<div class="s pl"><b>Pantalla ENTREGAR</b><br>RUT, folio o N° docto + quién retira</div><div class="arr">▶</div>
+<div class="s ok"><b>Bitácora</b><br>Retirada: fecha, nombre y RUT</div>
+</div>
+
+<h2>Comparación de acciones (conteo aproximado)</h2>
+<table class="cmp">
+<tr><th style="width:21%">Situación</th><th style="width:39%">Hoy (v4.1)</th><th>Propuesta (v5.0)</th></tr>
+<tr><td><b>Correo con 6 devoluciones</b></td>
+<td>Formulario: Tipo, fecha, N° y luego <b>folio + AGREGAR ×6</b> ≈ 15 acciones. O PEGAR CORREO: ir a la hoja, pegar la tabla con títulos, completar N° y fecha, PROCESAR.</td>
+<td>Elegir Tipo, anotar N°, anotar fecha, <b>pegar los 6 folios</b>, REGISTRAR ≈ 5 acciones. Ves los datos de cada boleta antes de registrar.</td></tr>
+<tr><td><b>Cliente retira 3 boletas</b></td>
+<td>Ir a VENTANILLA, RUT, BUSCAR, MARCAR TODAS, nombre, RUT, fecha, REGISTRAR, confirmar ≈ 9 acciones.</td>
+<td>Escribir RUT (o un folio), BUSCAR, anotar nombre y RUT de quien retira, REGISTRAR ENTREGA, confirmar ≈ 6 acciones. Sin cambiar de hoja ni marcar: <b>las pendientes ya vienen marcadas y la fecha en «hoy»</b>.</td></tr>
+<tr><td><b>Ingreso de 10 boletas (INC)</b></td>
+<td>Formulario: 10 × (folio + AGREGAR) + datos del correo.</td>
+<td>Tipo INGRESO, N° del INC, fecha, pegar los 10 folios, REGISTRAR.</td></tr>
+</table>
+
+<h2>Lo que NO cambia</h2>
+<div class="card" style="font-size:9.6pt">CUSTODIA no se toca en el mes (foto del último arqueo) · el cruce, el arqueo y CERRAR MES funcionan igual · las mismas validaciones (folio existe, sin duplicados, fechas, RUT) · respaldos automáticos · hojas protegidas · cero fórmulas en las hojas nuevas (solo macros).</div>
+<div class="ft"><span>Control de Custodia de Garantías · Tesorería SERVIU Metropolitano</span><span>Maqueta v5.0 · 1 de 4</span></div>
+</div>
+
+<!-- ============ PÁGINA 2: REGISTRAR ============ -->
+<div class="p">
+<div class="top"><h1>Pantalla REGISTRAR — «llegó un correo»</h1>
+<div>Ejemplo: devolución de 4 folios. Amarillo = lo escribes tú · Azul = lo llena la planilla.</div></div>
+<div class="xl">
+<div class="bar">REGISTRAR CORREO DE GARANTÍAS</div>
+<div class="sub">① Dices qué llegó (una sola vez)  ② Pegas o escribes los folios  ③ REGISTRAR. Lo que no se pueda registrar queda en la hoja con el motivo.</div>
+<div class="btns"><span class="btn">← INICIO</span><span class="btn">REVISAR</span><span class="btn go">REGISTRAR LOS OK</span><span class="btn">LIMPIAR</span><span class="btn">VER BITÁCORA</span></div>
+<div class="row"><span class="num">1</span><span class="lab">Tipo de correo</span> <span class="inp">DEVOLUCIÓN ▼</span>
+ &nbsp; <span class="lab" style="min-width:30mm">N° del documento</span> <span class="inp" style="min-width:22mm">4521</span>
+ &nbsp; <span class="lab" style="min-width:28mm">Fecha del correo</span> <span class="inp" style="min-width:22mm">02-12-2026</span></div>
+<div class="hint">DEVOLUCIÓN: la boleta queda «Pendiente de retiro» y <b>sigue en la caja</b>. Cuando la retiren, se anota en ENTREGAR.</div>
+<div class="row"><span class="num">2</span><b>Folios del correo</b> — escribe o pega la columna FOLIO (los datos aparecen al lado)</div>
+<table class="g">
+<tr><th style="width:9%">Folio</th><th style="width:11%">Reemplaza a<br><span style="font-weight:400">(solo prórroga)</span></th><th style="width:11%">Observación</th><th>Emisor</th><th>Deudor</th><th style="width:11%">RUT</th><th style="width:10%">Monto</th><th style="width:12%">Estado hoy</th><th style="width:15%">Qué pasará</th><th style="width:8%">Resultado</th></tr>
+<tr><td class="y">1000101</td><td class="gr">—</td><td class="y"></td><td class="b">BANCO EJEMPLO</td><td class="b">CONSTRUCTORA UNO S.A.</td><td class="b">76.000.001-1</td><td class="b">$ 2.500.000</td><td class="b">En custodia</td><td class="b">Queda pendiente de retiro</td><td class="v">✔ OK</td></tr>
+<tr><td class="y">1000102</td><td class="gr">—</td><td class="y"></td><td class="b">BANCO EJEMPLO</td><td class="b">CONSTRUCTORA UNO S.A.</td><td class="b">76.000.001-1</td><td class="b">$ 1.200.000</td><td class="b">En custodia</td><td class="b">Queda pendiente de retiro</td><td class="v">✔ OK</td></tr>
+<tr><td class="y">1000103</td><td class="gr">—</td><td class="y"></td><td class="b">ASEGURADORA EJEMPLO</td><td class="b">INMOBILIARIA DOS LTDA.</td><td class="b">77.000.002-2</td><td class="b">$ 800.000</td><td class="b">Pendiente de retiro</td><td class="b">Ya tiene devolución (fila 14)</td><td class="e">✖ REPETIDA</td></tr>
+<tr><td class="y">1999999</td><td class="gr">—</td><td class="y"></td><td class="gr" colspan="4">No existe en CUSTODIA ni en el historial</td><td class="b">—</td><td class="b">Revisa el folio</td><td class="e">✖ NO EXISTE</td></tr>
+<tr><td class="y"></td><td class="gr"></td><td class="y"></td><td class="b"></td><td class="b"></td><td class="b"></td><td class="b"></td><td class="b"></td><td class="b"></td><td class="b"></td></tr>
+</table>
+<div class="hint g" style="margin-bottom:1.5mm"><b>4 filas revisadas: 2 correctas · 2 con error.</b> REGISTRAR LOS OK agrega las 2 correctas a la bitácora; las 2 con error se quedan aquí para corregirlas.</div>
+</div>
+
+<div class="cols" style="margin-top:3mm">
+<div class="card pl"><b class="t">Qué hace cada botón</b>
+<ul><li><b>REVISAR:</b> trae los datos y dice qué pasará con cada folio. No guarda nada.</li>
+<li><b>REGISTRAR LOS OK:</b> revisa y agrega a la bitácora las filas correctas, de una sola vez. Las filas registradas desaparecen de la hoja; las con error se quedan con su motivo.</li>
+<li>Si Excel permite el evento, los datos aparecen <b>apenas escribes o pegas</b> el folio y REVISAR queda como respaldo.</li></ul></div>
+<div class="card amb"><b class="t">Cómo cambia la hoja según el Tipo</b>
+<ul><li><b>INGRESO:</b> pones N° del INC y fecha. La boleta aún no está en CUSTODIA: emisor y monto se completan <b>con la GLOBAL al cerrar el mes</b> (se muestran si ya están en la GLOBAL cargada).</li>
+<li><b>DEVOLUCIÓN · COBRO · OTRA SALIDA:</b> solo folios. Quedan «Pendiente de retiro».</li>
+<li><b>PRÓRROGA:</b> folio <b>nuevo</b> + «Reemplaza a» (el antiguo, que queda adjunto).</li>
+<li><b>REINGRESO:</b> solo folios; trae los datos del historial.</li></ul></div>
+</div>
+<div class="ft"><span>Control de Custodia de Garantías · Tesorería SERVIU Metropolitano</span><span>Maqueta v5.0 · 2 de 4</span></div>
+</div>
+
+<!-- ============ PÁGINA 3: ENTREGAR ============ -->
+<div class="p">
+<div class="top"><h1>Pantalla ENTREGAR — «viene un cliente a retirar»</h1>
+<div>Ejemplo: la empresa retira 3 boletas. Amarillo = lo escribes tú · Azul = lo llena la planilla.</div></div>
+<div class="xl">
+<div class="bar">ENTREGAR BOLETAS (ventanilla)</div>
+<div class="sub">① ¿Quién viene?  ② ¿Quién retira?  ③ Confirmas la lista y REGISTRAR ENTREGA.</div>
+<div class="btns"><span class="btn">← INICIO</span><span class="btn">BUSCAR</span><span class="btn">VER TODAS LAS PENDIENTES</span><span class="btn go">REGISTRAR ENTREGA</span><span class="btn">LIMPIAR</span></div>
+<div class="row"><span class="num">1</span><span class="lab" style="min-width:60mm">RUT de la empresa, folio o N° de documento</span> <span class="inp" style="min-width:34mm">76.000.001-1</span></div>
+<div class="hint g">CONSTRUCTORA UNO S.A. · <b>3 boletas listas para retirar</b> · 1 en custodia sin devolución registrada</div>
+<div class="row"><span class="num">2</span><span class="lab">Retira: nombre</span> <span class="inp" style="min-width:48mm">JUAN PÉREZ (ejemplo)</span>
+ &nbsp; <span class="lab" style="min-width:22mm">RUT</span> <span class="inp" style="min-width:28mm">12.345.678-5</span>
+ &nbsp; <span class="lab" style="min-width:28mm">Fecha de retiro</span> <span class="inp" style="min-width:22mm">02-12-2026</span> <span class="small">(propone «hoy»)</span></div>
+<div class="row"><span class="num">3</span><b>Boletas</b> — las pendientes vienen marcadas «SÍ»; cambia a «NO» la que no se lleva</div>
+<table class="g">
+<tr><th style="width:8%">Entregar</th><th style="width:9%">Folio</th><th>Emisor</th><th>Deudor</th><th style="width:11%">Monto</th><th style="width:16%">Documento</th><th style="width:25%">Estado</th></tr>
+<tr><td class="y" style="text-align:center"><b>SÍ ▼</b></td><td class="b">1000101</td><td class="b">BANCO EJEMPLO</td><td class="b">CONSTRUCTORA UNO S.A.</td><td class="b">$ 2.500.000</td><td class="b">Devolución N° 4521</td><td class="a">Pendiente de retiro</td></tr>
+<tr><td class="y" style="text-align:center"><b>SÍ ▼</b></td><td class="b">1000102</td><td class="b">BANCO EJEMPLO</td><td class="b">CONSTRUCTORA UNO S.A.</td><td class="b">$ 1.200.000</td><td class="b">Devolución N° 4521</td><td class="a">Pendiente de retiro</td></tr>
+<tr><td class="y" style="text-align:center"><b>NO ▼</b></td><td class="b">1000107</td><td class="b">ASEGURADORA EJEMPLO</td><td class="b">CONSTRUCTORA UNO S.A.</td><td class="b">$ 950.000</td><td class="b">Devolución N° 4498</td><td class="a">Pendiente de retiro (la desmarqué)</td></tr>
+<tr><td class="gr" style="text-align:center">—</td><td class="gr">1000150</td><td class="gr">BANCO EJEMPLO</td><td class="gr">CONSTRUCTORA UNO S.A.</td><td class="gr">$ 600.000</td><td class="gr">—</td><td class="gr">En custodia, <b>sin devolución registrada</b>: pedir a Garantías</td></tr>
+<tr><td class="gr" colspan="7" style="text-align:center">(ya retiradas o en el historial no aparecen)</td></tr>
+</table>
+<div class="hint g" style="margin-bottom:1.5mm">Al presionar REGISTRAR ENTREGA: <b>«Se registrará el retiro de 2 boleta(s) por JUAN PÉREZ, RUT 12.345.678-5, el 02-12-2026. ¿Confirmas?»</b></div>
+</div>
+
+<div class="cols" style="margin-top:3mm">
+<div class="card pl"><b class="t">Reglas de la pantalla</b>
+<ul><li>Una sola caja de búsqueda: <b>RUT, folio o N° de documento</b> (el que tengas a mano).</li>
+<li>Solo se entregan boletas con <b>devolución registrada</b>; las demás se muestran en gris con el motivo.</li>
+<li>Las pendientes vienen preseleccionadas y la fecha propone «hoy». Quien retira se anota <b>una sola vez</b> para todas.</li>
+<li>Sirve igual para una entrega a Garantías por un <b>cobro</b>.</li></ul></div>
+<div class="card amb"><b class="t">Extra: VER TODAS LAS PENDIENTES</b>
+<ul><li>Lista todo lo que está <b>listo en la caja esperando retiro</b> (todas las empresas), ordenado por RUT, con los días que lleva esperando.</li>
+<li>Sirve para llamar a los clientes y para el arqueo: esas boletas siguen físicamente en la caja.</li>
+<li>Desde esa lista puedes seguir con ② y ③ sin volver a buscar.</li></ul></div>
+</div>
+<div class="ft"><span>Control de Custodia de Garantías · Tesorería SERVIU Metropolitano</span><span>Maqueta v5.0 · 3 de 4</span></div>
+</div>
+
+<!-- ============ PÁGINA 4 ============ -->
+<div class="p">
+<div class="top"><h1>Bitácora, portada y lo que necesito que decidas</h1>
+<div>Qué pasa con MOVIMIENTOS e INICIO, cómo lo construyo y qué riesgos hay.</div></div>
+<div class="cols">
+<div>
+<div class="xl"><div class="bar" style="font-size:11pt">MOVIMIENTOS = BITÁCORA (solo lectura)</div>
+<div class="btns"><span class="btn">← INICIO</span><span class="btn">REGISTRAR</span><span class="btn">ENTREGAR</span><span class="btn">BUSCAR FOLIO</span><span class="btn">ANULAR FILA</span><span class="btn">RESUMEN</span></div>
+<div class="hint">Este mes: <b>12 ingresos</b> · <b>5 pendientes de retiro</b> · 7 retiradas · 1 prórroga · 0 con error</div>
+<table class="g"><tr><th>Tipo</th><th>Folio</th><th>N°</th><th>Estado</th><th>Retira</th><th>Frente a la GLOBAL</th></tr>
+<tr><td class="b">INGRESO</td><td class="b">1000090</td><td class="b">INC 812</td><td class="a">Ingresado</td><td class="b"></td><td class="a">ESPERADO</td></tr>
+<tr><td class="b">DEVOLUCIÓN</td><td class="b">1000101</td><td class="b">4521</td><td class="v">Retirada</td><td class="b">JUAN PÉREZ</td><td class="v">OK</td></tr></table></div>
+<div class="card" style="margin-top:2mm;font-size:9.4pt">Ya no se escribe a mano: las filas nacen en REGISTRAR y ENTREGAR. Aquí solo ves, anulas (filas abiertas) y sacas el resumen. Arriba, un contador del mes.</div>
+</div>
+<div>
+<div class="xl"><div class="bar" style="font-size:11pt">INICIO — bloque «DÍA A DÍA»</div>
+<div style="padding:2mm 3mm;display:flex;gap:2mm"><span class="btn" style="padding:3mm 4mm"><b>REGISTRAR</b><br>llegó un correo</span><span class="btn" style="padding:3mm 4mm"><b>ENTREGAR</b><br>viene un cliente</span><span class="btn" style="padding:3mm 4mm"><b>BITÁCORA</b><br>ver / anular</span></div>
+<div class="hint" style="margin-bottom:2mm">SIGUIENTE PASO: 5 boletas pendientes de retiro · la GLOBAL de noviembre ya está cargada</div></div>
+<div class="card" style="margin-top:2mm;font-size:9.4pt">Los 5 pasos del fin de mes (cargar GLOBAL → cerrar mes) no cambian.</div>
+</div>
+</div>
+
+<div class="cols" style="margin-top:3mm">
+<div class="card pl"><b class="t">Cómo lo construyo</b>
+<ul><li>Misma lógica y mismas validaciones (motor de la bitácora). Cambia la <b>capa de pantalla</b>: REGISTRAR reemplaza al formulario y a PEGAR CORREO; ENTREGAR reemplaza a VENTANILLA.</li>
+<li>Se revisa <b>un lote por vez</b> en lugar de un folio por vez (más rápido).</li>
+<li>Elimino todos los «.Select» de las macros: es el paso (solo cosmético, al final) donde falló el error (1004) que viste. El movimiento sí alcanzó a quedar registrado.</li>
+<li>Sin fórmulas en las hojas (evita el cuadro de reparación); verificación automática como siempre.</li></ul></div>
+<div class="card amb"><b class="t">Riesgos y honestidad</b>
+<ul><li>Lo armo y verifico <b>sin Excel</b>; la prueba real es la tuya, con pantallazo si algo falla.</li>
+<li>Cambia el lugar donde se anota: habrá que acostumbrarse; el manual y el flujograma se actualizan.</li>
+<li>Una boleta de INGRESO no tiene emisor/monto hasta que llega la GLOBAL.</li>
+<li>Las filas que ya anotaste en la bitácora (v4.x) se mantienen tal cual.</li></ul></div>
+<div class="card ok"><b class="t">Necesito tu OK en</b>
+<ol style="margin:1mm 0 0 4.5mm;padding:0"><li>Dos pantallas (REGISTRAR y ENTREGAR) y MOVIMIENTOS solo como bitácora.</li>
+<li>Escribir/pegar <b>solo folios</b> (el N° y la fecha van una vez arriba).</li>
+<li>ENTREGAR con una sola caja de búsqueda y las pendientes preseleccionadas.</li>
+<li>Incluir «VER TODAS LAS PENDIENTES».</li></ol></div>
+</div>
+<div class="ft"><span>Control de Custodia de Garantías · Tesorería SERVIU Metropolitano</span><span>Maqueta v5.0 · 4 de 4</span></div>
+</div>
+</body></html>
