@@ -1,4 +1,4 @@
-"""Verifica el .xlsm armado sin Excel (v2.2). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm"""
+"""Verifica el .xlsm armado sin Excel (v3.0). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm"""
 import io
 import os
 import re
@@ -67,18 +67,18 @@ macros = []
 for n in zx.namelist():
     if re.match(r"xl/worksheets/sheet\d+\.xml", n):
         macros += re.findall(r'macro="\[0\]!([A-Za-z]+)"', zx.read(n).decode())
-chk(len(macros) == 28, f"28 botones con macro asignada ({len(macros)} encontrados)")
+chk(len(macros) == 30, f"30 botones con macro asignada ({len(macros)} encontrados)")
 fuente = open(bas, "rb").read().decode("cp1252")
 faltan = sorted({m for m in macros if not re.search(r"^Public Sub %s\(\)" % m, fuente, re.M)})
 chk(not faltan, "cada macro de botón existe como 'Public Sub' en el módulo %s" % (faltan or ""))
 vml = "".join(zx.read(n).decode() for n in zx.namelist() if n.endswith(".vml"))
-chk(len(re.findall(r"<x:FmlaMacro>", vml)) == 28, "28 botones en los dibujos VML")
+chk(len(re.findall(r"<x:FmlaMacro>", vml)) == 30, "30 botones en los dibujos VML")
 dr = "".join(zx.read(n).decode() for n in zx.namelist() if re.match(r"xl/drawings/drawing\d+\.xml", n))
-chk(len(re.findall(r'name="Button \d+" hidden="1"', dr)) == 28, "28 botones en los dibujos DrawingML")
+chk(len(re.findall(r'name="Button \d+" hidden="1"', dr)) == 30, "30 botones en los dibujos DrawingML")
 ids = re.findall(r'<xdr:cNvPr id="(\d+)" name="Button', dr)
 chk(len(ids) == len(set(ids)), "ids de botones únicos en todo el libro")
 nct = len(re.findall(r"xl/ctrlProps/ctrlProp\d+\.xml", " ".join(zx.namelist())))
-chk(nct == 28, f"28 archivos ctrlProp ({nct})")
+chk(nct == 30, f"30 archivos ctrlProp ({nct})")
 
 print("3) Proyecto VBA (olefile + parser MS-OVBA propio + olevba)")
 b = zx.read("xl/vbaProject.bin")
@@ -106,25 +106,24 @@ chk(wb.sheetnames == ["INICIO", "POR ARQUEAR", "CUSTODIA", "INCIDENCIAS", "BAJAS
 h = wb["HISTORIAL BAJAS"]
 chk([h["V5"].value, h["W5"].value] == ["Motivo", "Observación"], "HISTORIAL BAJAS: ... | Motivo | Observación")
 dvb = wb["BAJAS"].data_validations.dataValidation[0]
-chk(dvb.formula1 == '"COBRO,DEVOLUCIÓN,CANJE,REFOLIADO,OTRO"', "BAJAS!U: lista COBRO/DEVOLUCIÓN/CANJE/REFOLIADO/OTRO")
+chk(dvb.formula1 == '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"', "BAJAS!U: lista COBRO/DEVOLUCIÓN/PRÓRROGA/CANJE/REFOLIADO/OTRO")
 chk(wb.defined_names.get("FechaCorteGlobal") is not None, "nombre oculto FechaCorteGlobal presente")
 mov = wb["MOVIMIENTOS"]
-enc = [mov.cell(row=5, column=i).value for i in range(1, 27)]
-chk(enc[:10] == ["Fecha del movimiento (vacío = hoy)", "Tipo", "Folio", "Motivo (solo SALIDAS)", "Reemplaza al folio (canje)", "N° de oficio / solicitud",
-                 "Persona o empresa que entrega / retira", "Observación", "Registro", "Estado frente a la GLOBAL"], "MOVIMIENTOS: columnas A:J (movimiento, justificación, registro y estado)")
-chk(enc[10:] == ["C.F", "T", "Docto.", "Emisor", "R.U.T.", "DV", "Deudor Garantía", "F.Inicio", "F.Término", "C.Costo", "Glosa", "Es", "Ref.", "Moneda", "Monto Origen", "Monto en pesos"],
-    "MOVIMIENTOS: columnas K:Z = datos de la boleta (las 17 de Contabilidad sin el Folio, que está en C)")
-chk(len(mov.data_validations.dataValidation) == 7, "MOVIMIENTOS: 7 validaciones (Tipo, Motivo, Folio, Fechas, Es, Moneda, Montos)")
-chk(mov.freeze_panes == "D6", "MOVIMIENTOS: paneles congelados (fecha, tipo y folio siempre visibles)")
+enc = [mov.cell(row=5, column=i).value for i in range(1, 16)]
+chk(enc == ["Fecha del documento", "Tipo", "N° documento Garantías", "Folio", "Reemplaza a (folio antiguo)", "RUT del correo (opcional)", "Fecha de retiro",
+            "Retira: nombre", "Retira: RUT", "Observación", "Estado", "Aviso", "Documento (emisor · deudor · monto)", "Frente a la GLOBAL", "Cerrado en"],
+    "MOVIMIENTOS: columnas A:J = lo que se escribe (correo y retiro) · K:O = lo completa la planilla")
+chk(len(mov.data_validations.dataValidation) == 3, "MOVIMIENTOS: 3 validaciones (Tipo, Folios, Fechas)")
+chk(mov.freeze_panes == "E6", "MOVIMIENTOS: paneles congelados (fecha, tipo, N° y folio siempre visibles)")
 chk(mov.protection.sheet, "MOVIMIENTOS protegida (clave tesoreria)")
 sx = zx.read("xl/worksheets/sheet8.xml").decode()
 stx = zx.read("xl/styles.xml").decode()
 xfs = re.findall(r"<xf\b[^>]*?(?:/>|>.*?</xf>)", re.search(r"<cellXfs[^>]*>(.*?)</cellXfs>", stx, re.S).group(1), re.S)
 estilo_col = {int(a): int(b) for a, b in re.findall(r'<col min="(\d+)" max="\1" width="[^"]+" style="(\d+)"', sx)}
 desbloq = lambda i: 'locked="0"' in xfs[i]  # noqa: E731
-chk(len(xfs) == 25 and all(desbloq(estilo_col[c]) for c in list(range(1, 9)) + list(range(11, 27))) and not desbloq(estilo_col[9]) and not desbloq(estilo_col[10]),
-    "MOVIMIENTOS: columnas de captura editables; Registro y Estado (macro) bloqueadas")
-chk(all('numFmtId="49"' in xfs[estilo_col[c]] for c in (6, 7, 8, 13, 21, 23)), "MOVIMIENTOS: oficio, persona, observación, Docto., Glosa y Ref. con formato Texto")
+chk(len(xfs) == 25 and all(desbloq(estilo_col[c]) for c in range(1, 11)) and not any(desbloq(estilo_col[c]) for c in range(11, 16)),
+    "MOVIMIENTOS: columnas A:J editables; Estado, Aviso, Documento, Frente a la GLOBAL y Cerrado en (macro) bloqueadas")
+chk(all('numFmtId="49"' in xfs[estilo_col[c]] for c in (3, 6, 8, 9, 10)), "MOVIMIENTOS: N° documento, RUT, nombre y observación con formato Texto")
 dx = re.search(r'<dxfs count="(\d+)"', stx)
 nd = len(re.findall(r"<dxf>", stx))
 usados = [int(x) for n in zx.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml", n) for x in re.findall(r'dxfId="(\d+)"', zx.read(n).decode())]
@@ -136,8 +135,19 @@ chk(tail.count("<cfRule") == 5 and "TODAY()+30" in tail and "TODAY()+60" in tail
 chk(tail.index("<autoFilter") < tail.index("<conditionalFormatting") < tail.index("<pageMargins"), "CUSTODIA: formato condicional en el orden correcto del XML")
 ini = wb["INICIO"]
 chk((ini["H7"].value, ini["E7"].value, ini["Q10"].value) == (20214, 20258, "CUADRA"), "INICIO: CUSTODIA 20.214 · GLOBAL 20.258 · CUADRA (indicadores intactos)")
-chk("B11:R11" in [str(r) for r in ini.merged_cells.ranges] and str(ini["B11"].value).startswith("Movimientos del día"), "INICIO: línea de estado de movimientos en B11:R11")
-chk(ini["B25"].value.startswith("Versión 2.2") and "MOVIMIENTOS" in ini["B21"].value, "INICIO: versión 2.2 y encabezado de movimientos")
+mer = [str(r) for r in ini.merged_cells.ranges]
+chk("H11:R11" in mer and str(ini["H11"].value).startswith("Aquí se registra el día a día"), "INICIO: bloque DÍA A DÍA en H11:R11")
+chk("H21:R21" in mer and str(ini["H21"].value).startswith("Aplica a CUSTODIA"), "INICIO: paso 5 CERRAR MES descrito en H21:R21")
+chk(ini["B23"].value == "CONSULTAS" and "B23:R23" in mer and ini["B27"].value.startswith("Versión 3.0") and "B27:R27" in mer, "INICIO: filas 21-25 desplazadas a 23-27 (consultas, nota y versión 3.0)")
+si1 = zx.read("xl/worksheets/sheet1.xml").decode()
+filas = [int(x) for x in re.findall(r'<row r="(\d+)"', si1)]
+chk(filas == sorted(set(filas)), "INICIO: filas en orden ascendente y sin repetir (%s)" % filas)
+dr1 = zx.read("xl/drawings/drawing1.xml").decode()
+anc = re.findall(r"<xdr:from><xdr:col>\d+</xdr:col><xdr:colOff>-?\d+</xdr:colOff><xdr:row>(\d+)</xdr:row>.*?<a:t>([^<]*)</a:t>", dr1, re.S)
+filas_b = {t: int(r) for r, t in anc}
+chk(filas_b.get("DÍA A DÍA · MOVIMIENTOS") == 10 and filas_b.get("5 · CERRAR MES") == 20 and filas_b.get("1 · CARGAR GLOBAL DEL MES") == 12
+    and filas_b.get("HISTORIAL BAJAS") == 23 and filas_b.get("BUSCAR FOLIO") == 23, "INICIO: botones en su fila (día a día 11, pasos 13-21, consultas 24)")
+chk(set(macros) >= {"IrMovimientos", "CerrarMes", "ResumenMes", "RegistrarMovimientos", "CargarGlobal", "ConsolidarArqueo", "ImprimirPorArquear"}, "macros de botones: día a día, cerrar mes, resumen, revisar y registrar, pasos 1-4 e impresión")
 chk("Color de F.Término" in str(wb["CUSTODIA"]["A2"].value), "CUSTODIA: la descripción explica los colores de vencimiento")
 print("     INICIO B21:", ini["B21"].value)
 

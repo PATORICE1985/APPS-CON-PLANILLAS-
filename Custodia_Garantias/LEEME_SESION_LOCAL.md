@@ -1,5 +1,7 @@
 # Traspaso a la sesión local (con Excel) — Control de Custodia de Garantías
 
+> **Actualización v3.0:** el día a día (bitácora MOVIMIENTOS) y el arqueo son un solo ciclo; el `.xlsm` se arma con `herramientas/sin_excel/armar_xlsm.py` y se comprueba con `verificar_xlsm.py` (30 botones). Protocolo de pruebas en Excel real: `salida/PRUEBAS_V3.md`; reglas reproducibles con `herramientas/oraculo_bitacora.py`. Lo de abajo sobre la v2.2 sigue valiendo para el armado.
+>
 > **Actualización v2.2:** el `.xlsm` ahora se arma **sin Excel** con `herramientas/sin_excel/armar_xlsm.py` (incluye la hoja MOVIMIENTOS, 28 botones, impresión y colores de vencimiento) y se comprueba con `verificar_xlsm.py`. Los scripts `construir.ps1`, `probar.ps1` y `modPruebas.bas` corresponden a la **v2.0** (no crean la hoja MOVIMIENTOS ni prueban los flujos nuevos): sirven de base, pero hay que actualizarlos antes de usarlos. Lo pendiente sigue siendo abrir el `.xlsm` en **Excel real**, compilar (`Depurar > Compilar VBAProject`) y probar los flujos nuevos (imprimir, movimientos de ingreso/salida/canje, estados OK/ESPERADO/REVISAR, colores de vencimiento).
 
 **Estado:** el análisis, las decisiones y el código (VBA v2.0) están listos. **Falta lo que exige Excel real:** construir el `.xlsm`, compilar, probar y generar `PRUEBAS.md`. Esta parte debe correr en el PC de Patricio (Windows + Excel) porque la sesión en la nube no tiene Excel.

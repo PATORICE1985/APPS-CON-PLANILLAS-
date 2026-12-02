@@ -1,8 +1,29 @@
 # CAMBIOS — respecto de la planilla original y del borrador `modCustodia.bas` v1.2
 
-> `PRUEBAS.md` (pruebas en Excel real) aún no existe: `probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos.
+> `PRUEBAS_V3.md` es el protocolo de pruebas en Excel real de la v3.0 (`probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos).
 
-## 0. Versión 2.2 (rediseño de movimientos y vencimientos)
+## 0. Versión 3.0 (día a día y arqueo como un solo ciclo)
+
+Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_V3.md` y el análisis de la conversación). Los movimientos del día **ya no tocan CUSTODIA**: viven en una bitácora que el arqueo usa para explicar las diferencias, y se aplican al **CERRAR MES**.
+
+| Novedad | Qué hace | Decisión tomada (cámbiala si no sirve) |
+|---|---|---|
+| **Bitácora MOVIMIENTOS** (A:O) | Una fila por folio con 6 tipos según los correos reales: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO, OTRA SALIDA. Datos del correo (fecha, N° de documento, folio) y del retiro (fecha, nombre, RUT). Se revisa completa cada vez (sin estados ocultos). | Fecha, tipo y N° se **repiten hacia abajo**; ingreso liviano (los datos de la boleta llegan con la GLOBAL). Errores en palabras simples; una fila con error no afecta nada. |
+| **Salida en dos tiempos** | *Pendiente de retiro* (sigue en la caja) → *Retirada* (con fecha, nombre y RUT). | Las devoluciones «listas para retiro» ya no salen como baja por confirmar. |
+| **Prórroga** | Entra el folio nuevo; el antiguo queda adjunto y va al historial con motivo PRÓRROGA. | Así CUSTODIA cuadra siempre con la GLOBAL. |
+| **Reingreso** | Anula la salida (o devuelve la boleta desde el historial). Antes la planilla lo rechazaba. | Caso real: cobros que no se cobran. |
+| **Cruce del arqueo** | POR ARQUEAR y BAJAS excluyen lo que la bitácora explica; la cuadratura suma «ingresos de la bitácora». | Los ingresos registrados no se buscan físicamente de nuevo; si Contabilidad no los informa salen REVISAR. |
+| **CERRAR MES** (paso 5) | Aplica lo firme (fecha del documento ≤ corte y datos disponibles): ingresos a CUSTODIA con los datos de la GLOBAL, retiradas y antiguos de prórroga a HISTORIAL (quién y cuándo en la Observación), reingresos, y **resuelve incidencias**. Archiva las filas aplicadas. | Lo pendiente de retiro y lo posterior al corte queda abierto para el mes siguiente. Respaldo antes. |
+| **RESUMEN DEL MES** | CUSTODIA + ingresos + reingresos − retiradas − adjuntos, frente a lo que Contabilidad debería informar. | Solo informa; no modifica. |
+| **Portada** | Bloque «DÍA A DÍA» arriba y 5 pasos de fin de mes (nuevo botón «5 · CERRAR MES»). | Se quitó el botón INGRESOS Y SALIDAS de la fila de consultas. |
+| **Motivos de baja** | Se agrega PRÓRROGA a la lista de BAJAS. | |
+| **RUT** | Si pegas el «RUT del correo» de una devolución, se compara con el del folio; el RUT de quien retira se valida (módulo 11, solo aviso). | Evita entregar una boleta equivocada. |
+
+Cambios técnicos: `modCustodia.bas` v3.0 (≈2.900 líneas; se reemplazó el bloque de movimientos de la v2.2 por el motor `AnalizarBitacora`, `CerrarMes` y `ResumenMes`; `CruzarPorArquear`, `CruzarBajas` e indicadores consultan la bitácora), hoja MOVIMIENTOS con 15 columnas y 3 validaciones, 30 botones, filas 21-25 de INICIO desplazadas a 23-27, CF de CUSTODIA: la fila verde solo para ingresos de los últimos 45 días. `herramientas/oraculo_bitacora.py` reproduce las reglas con datos reales.
+
+> **Estado:** armado y verificado **sin Excel**. **No compilado ni ejecutado en Excel real**: las pruebas están en `PRUEBAS_V3.md`.
+
+## 0b. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
 
 Cambios pedidos tras probar la v2.1: trabajar sobre la misma base CUSTODIA, con control visible y justificación, y sin avisos de vencidas.
 

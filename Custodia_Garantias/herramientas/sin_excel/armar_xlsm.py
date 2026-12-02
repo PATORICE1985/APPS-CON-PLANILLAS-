@@ -1,8 +1,8 @@
-"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 2.2).
+"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 3.0).
 
 Toma la planilla original (.xlsx) y le agrega: el proyecto VBA (construido según MS-OVBA a partir de un modelo real
-creado por Excel), la hoja MOVIMIENTOS (libro de ingresos y salidas), los botones nuevos (IMPRIMIR LISTA, INGRESOS Y SALIDAS),
-la línea de estado de movimientos en INICIO, los colores de vencimiento en CUSTODIA, el motivo CANJE y los demás cambios aprobados.
+creado por Excel), la hoja MOVIMIENTOS (bitácora del día a día), los botones nuevos (IMPRIMIR LISTA, DÍA A DÍA, 5 · CERRAR MES y los
+de la bitácora), el bloque «día a día» y el paso 5 en INICIO, los colores de vencimiento en CUSTODIA, el motivo PRÓRROGA y los demás cambios aprobados.
 El original NO se modifica. Uso:
     python3 -I armar_xlsm.py original.xlsx modCustodia.bas modelo_vbaProject.bin salida.xlsm
 """
@@ -23,9 +23,9 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "2.2"
+VERSION = "3.0"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
-LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,CANJE,REFOLIADO,OTRO"'
+LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
 BASE_WORKBOOK = "0{00020819-0000-0000-C000-000000000046}"
@@ -235,61 +235,59 @@ def dv(tipo, sqref, error_titulo, error, formula1, operador=None, estilo=None, p
     return '<dataValidation %s><formula1>%s</formula1></dataValidation>' % (a, esc(formula1) if tipo == "list" else formula1)
 
 
-LIMITE_FILAS = 3000
+LIMITE_FILAS = 6000
 
 
 def hoja_movimientos():
-    """Libro de movimientos: A:J = movimiento (K:Z = datos de la boleta, las 17 de Contabilidad sin el Folio)."""
+    """Bitácora del día a día. A:J = lo que escribe el usuario (datos del correo de Garantías y del retiro); K:O = lo completa la planilla."""
     cols = [
-        (16.7109375, 21, "Fecha del movimiento (vacío = hoy)", 10),
-        (11.7109375, 7, "Tipo", 10),
+        (14.7109375, 21, "Fecha del documento", 10),
+        (16.7109375, 7, "Tipo", 10),
+        (12.7109375, 24, "N° documento Garantías", 10),
         (11.7109375, 7, "Folio", 10),
-        (15.7109375, 7, "Motivo (solo SALIDAS)", 10),
-        (14.7109375, 7, "Reemplaza al folio (canje)", 10),
-        (18.7109375, 24, "N° de oficio / solicitud", 10),
-        (26.7109375, 24, "Persona o empresa que entrega / retira", 10),
-        (34.7109375, 24, "Observación", 10),
-        (24.7109375, 3, "Registro", 9),
-        (52.7109375, 3, "Estado frente a la GLOBAL", 9),
+        (12.7109375, 7, "Reemplaza a (folio antiguo)", 10),
+        (16.7109375, 24, "RUT del correo (opcional)", 10),
+        (13.7109375, 21, "Fecha de retiro", 10),
+        (26.7109375, 24, "Retira: nombre", 10),
+        (15.7109375, 24, "Retira: RUT", 10),
+        (30.7109375, 24, "Observación", 10),
+        (24.7109375, 3, "Estado", 9),
+        (50.7109375, 3, "Aviso", 9),
+        (54.7109375, 3, "Documento (emisor · deudor · monto)", 9),
+        (52.7109375, 3, "Frente a la GLOBAL", 9),
+        (24.7109375, 3, "Cerrado en", 9),
     ]
-    est = [7, 7, 24, 7, 7, 7, 7, 21, 21, 22, 24, None, 7, 24, 7, 23, 22]          # estilos de A:Q (L = Folio no se repite)
-    for i in range(17):
-        if i == 11:
-            continue
-        cols.append((ANCHOS_STD[i], est[i], HEAD_STD[i], 9))
     n = LIMITE_FILAS
     vals = [
-        dv("list", "B6:B%d" % n, "Tipo", "Elige INGRESO o SALIDA.", '"INGRESO,SALIDA"', prompt_titulo="Tipo de movimiento",
-           prompt="INGRESO: llega una boleta a custodia · SALIDA: sale una boleta de custodia"),
-        dv("list", "D6:D%d" % n, "Motivo", "Usa la lista: COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO.", LISTA_MOTIVOS,
-           prompt_titulo="Motivo de la salida", prompt="Solo para SALIDAS. OTRO y CANJE exigen detalle en Observación."),
-        dv("whole", "C6:C%d E6:E%d" % (n, n), "Folio", "El folio debe ser un número entero.", "0", operador="greaterThan"),
-        dv("date", "A6:A%d R6:S%d" % (n, n), "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan"),
-        dv("list", "V6:V%d" % n, "Es", "Usa V (vigente) o S (sin certificar).", '"V,S"', prompt_titulo="Es", prompt="V = vigente · S = sin certificar"),
-        dv("list", "X6:X%d" % n, "Moneda", "Contabilidad usa U.F. o PESOS CHILENOS. ¿Seguro que quieres otro valor?", '"U.F.,PESOS CHILENOS"', estilo="warning"),
-        dv("decimal", "Y6:Z%d" % n, "Monto", "El monto debe ser un número.", "0", operador="greaterThanOrEqual"),
+        dv("list", "B6:B%d" % n, "Tipo", "Elige un tipo de la lista: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTRA SALIDA.",
+           '"INGRESO,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTRA SALIDA"', prompt_titulo="Tipo de movimiento",
+           prompt="INGRESO: llega a custodia · DEVOLUCIÓN o COBRO: sale · PRÓRROGA: entra el nuevo y el antiguo queda adjunto · REINGRESO: vuelve a custodia"),
+        dv("whole", "D6:E%d" % n, "Folio", "El folio debe ser un número entero.", "0", operador="greaterThan"),
+        dv("date", "A6:A%d G6:G%d" % (n, n), "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan"),
     ]
-    n_ = n
     cf = (
-        '<conditionalFormatting sqref="J6:J%d">'
-        '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($J6,2)="OK"</formula></cfRule>'
-        '<cfRule type="expression" dxfId="7" priority="2"><formula>LEFT($J6,7)="REVISAR"</formula></cfRule>'
-        '<cfRule type="expression" dxfId="13" priority="3"><formula>LEFT($J6,8)="ESPERADO"</formula></cfRule></conditionalFormatting>'
-        '<conditionalFormatting sqref="I6:I%d"><cfRule type="expression" dxfId="7" priority="4"><formula>LEFT($I6,5)="ERROR"</formula></cfRule></conditionalFormatting>'
-        '<conditionalFormatting sqref="A6:H%d K6:Z%d"><cfRule type="expression" dxfId="11" priority="5"><formula>LEFT($I6,10)="REGISTRADO"</formula></cfRule></conditionalFormatting>'
-        % (n_, n_, n_, n_))
-    nota4 = {"A": "MOVIMIENTO (una fila por ingreso o salida)", "K": "DATOS DE LA BOLETA: obligatorios en un INGRESO (Docto., Emisor, R.U.T., Deudor, F.Término, Moneda y montos); en una SALIDA se completan solos"}
+        '<conditionalFormatting sqref="N6:N%d">'
+        '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($N6,2)="OK"</formula></cfRule>'
+        '<cfRule type="expression" dxfId="7" priority="2"><formula>LEFT($N6,7)="REVISAR"</formula></cfRule>'
+        '<cfRule type="expression" dxfId="13" priority="3"><formula>LEFT($N6,8)="ESPERADO"</formula></cfRule></conditionalFormatting>'
+        '<conditionalFormatting sqref="K6:L%d">'
+        '<cfRule type="expression" dxfId="7" priority="4"><formula>$K6="ERROR"</formula></cfRule>'
+        '<cfRule type="expression" dxfId="13" priority="5"><formula>$K6="Pendiente de retiro"</formula></cfRule></conditionalFormatting>'
+        '<conditionalFormatting sqref="A6:J%d M6:N%d"><cfRule type="expression" dxfId="11" priority="6"><formula>$O6&lt;&gt;""</formula></cfRule></conditionalFormatting>'
+        % (n, n, n, n))
+    nota4 = {"A": "DATOS DEL CORREO DE GARANTÍAS (una fila por folio: en las filas siguientes basta el folio, lo demás se repite solo)",
+             "G": "RETIRO (solo cuando el documento sale)", "K": "LO COMPLETA LA PLANILLA (no se escribe)"}
     return cols, vals, cf, nota4
 
 
-# CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para ingresos manuales
+# CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para los ingresos de los últimos 45 días
 CF_CUSTODIA = (
     '<conditionalFormatting sqref="I6:I100000">'
     '<cfRule type="expression" dxfId="7" priority="1"><formula>AND($I6&gt;=TODAY(),$I6&lt;=TODAY()+30)</formula></cfRule>'
     '<cfRule type="expression" dxfId="8" priority="2"><formula>AND($I6&gt;TODAY()+30,$I6&lt;=TODAY()+60)</formula></cfRule>'
     '<cfRule type="expression" dxfId="9" priority="3"><formula>AND($I6&gt;TODAY()+60,$I6&lt;=TODAY()+90)</formula></cfRule>'
     '<cfRule type="expression" dxfId="10" priority="4"><formula>AND($I6&lt;&gt;"",$I6&lt;TODAY())</formula></cfRule></conditionalFormatting>'
-    '<conditionalFormatting sqref="A6:T100000"><cfRule type="expression" dxfId="14" priority="5"><formula>LEFT($T6,7)="INGRESO"</formula></cfRule></conditionalFormatting>'
+    '<conditionalFormatting sqref="A6:T100000"><cfRule type="expression" dxfId="14" priority="5"><formula>AND(OR(LEFT($T6,7)="INGRESO",LEFT($T6,9)="REINGRESO"),$R6&gt;=TODAY()-45)</formula></cfRule></conditionalFormatting>'
 )
 DXFS_NUEVOS = (
     '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'   # 7  vence <= 30 d / REVISAR / ERROR
@@ -424,31 +422,53 @@ def main(orig, bas, modelo, salida):
     w2 = [px(w) for w in ANCHOS_STD + [40.7109375, 16.7109375, 30.7109375]]
     agregar_botones("POR ARQUEAR", [Boton("IMPRIMIR LISTA", "ImprimirPorArquear", 452, 142, 2, 4, 36)], w2, 2052, 6, 4, 4, "41.25")
 
-    # ---------- INICIO: botón INGRESOS Y SALIDAS y línea de estado de movimientos (fila 11)
+    # ---------- INICIO: bloque DÍA A DÍA (fila 11), paso 5 CERRAR MES (fila 21) y desplazamiento de las filas 21..25 en 2 filas
     w1 = [px(w) for w in (2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375,
                            13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625)]
-    vml1 = get("xl/drawings/" + objetivos(ruta_hoja["INICIO"])["vmlDrawing"])
-    mt = re.findall(r"margin-top:([\d.]+)pt", vml1)[-1]          # misma altura que el botón HISTORIAL BAJAS
-    agregar_botones("INICIO", [Boton("INGRESOS Y SALIDAS", "IrMovimientos", 827, 260, 21, 6, 40)], w1, 1034, 12, 10, 10, mt)
+    ti = objetivos(ruta_hoja["INICIO"])
     s1 = get(ruta_hoja["INICIO"])
-    fila11 = ('<row r="11" spans="2:18" ht="24" customHeight="1" x14ac:dyDescent="0.25">' +
-              celda_txt("B11", 15, "Movimientos del día: aún no hay ingresos ni salidas registrados (botón INGRESOS Y SALIDAS).") +
-              "".join('<c r="%s11" s="15"/>' % letra(i) for i in range(3, 19)) + "</row>")
-    s1 = una_vez(s1, '<row r="12" ', fila11 + '<row r="12" ', "fila 11")
-    s1 = una_vez(s1, '<mergeCells count="28">', '<mergeCells count="29"><mergeCell ref="B11:R11"/>', "merge 11")
+    for viejo_f in (25, 24, 23, 22, 21):                          # de abajo hacia arriba para no pisar filas
+        s1 = re.sub(r'<row r="%d"' % viejo_f, '<row r="%d"' % (viejo_f + 2), s1)
+        s1 = re.sub(r'(<c r="[A-Z]+)%d"' % viejo_f, r'\g<1>%d"' % (viejo_f + 2), s1)
+    s1 = una_vez(s1, '<dimension ref="B2:R25"/>', '<dimension ref="B2:R27"/>', "dim inicio")
+    desc11 = ("Aquí se registra el día a día: cada correo de Garantías (ingreso, devolución, cobro, prórroga, reingreso). "
+              "Presiona el botón, anota una fila por documento y revisa. CUSTODIA no cambia hasta CERRAR MES (paso 5).")
+    desc21 = ("Aplica a CUSTODIA los movimientos del día a día que ya son firmes (ingresos, retiradas, prórrogas, reingresos), resuelve las incidencias que "
+              "llegaron y archiva esas filas. Lo pendiente de retiro o posterior al corte queda abierto para el mes siguiente. Antes se guarda un respaldo.")
+    def fila_paso(n, texto):
+        return ('<row r="%d" spans="2:18" ht="44.1" customHeight="1" x14ac:dyDescent="0.25">' % n + celda_txt("H%d" % n, 18, texto) +
+                "".join('<c r="%s%d" s="18"/>' % (letra(i), n) for i in range(9, 19)) + "</row>")
+    s1 = una_vez(s1, '<row r="12" ', fila_paso(11, desc11) + '<row r="12" ', "fila 11")
+    s1 = una_vez(s1, '<row r="23" ', fila_paso(21, desc21) + '<row r="23" ', "fila 21")
+    for viejo_m, nuevo_m in (("B21:R21", "B23:R23"), ("B24:R24", "B26:R26"), ("B25:R25", "B27:R27")):
+        s1 = una_vez(s1, '<mergeCell ref="%s"/>' % viejo_m, '<mergeCell ref="%s"/>' % nuevo_m, "merge " + viejo_m)
+    s1 = una_vez(s1, '<mergeCells count="28">', '<mergeCells count="30"><mergeCell ref="H11:R11"/><mergeCell ref="H21:R21"/>', "merges inicio")
+    s1 = s1.replace("<xdr:row>21</xdr:row>", "<xdr:row>23</xdr:row>")          # botones de consulta: bajan 2 filas
     put(ruta_hoja["INICIO"], s1)
+    dx1 = get("xl/drawings/" + ti["drawing"]).replace("<xdr:row>21</xdr:row>", "<xdr:row>23</xdr:row>")
+    put("xl/drawings/" + ti["drawing"], dx1)
+    vx1 = get("xl/drawings/" + ti["vmlDrawing"])
+    vx1 = re.sub(r"(<x:Anchor>\s*\d+, \d+, )21(, \d+, \d+, \d+, )21(, \d+</x:Anchor>)", r"\g<1>23\g<2>23\g<3>", vx1)
+    cont = [0]
+    def ajusta(mt):                                                      # solo orientativo: Excel recalcula desde el ancla
+        cont[0] += 1
+        return "margin-top:%gpt" % round(float(mt.group(1)) + (29.1 if cont[0] <= 4 else 88.2), 2)
+    vx1 = re.sub(r"margin-top:([\d.]+)pt", ajusta, vx1, count=9)
+    put("xl/drawings/" + ti["vmlDrawing"], vx1)
+    agregar_botones("INICIO", [Boton("DÍA A DÍA · MOVIMIENTOS", "IrMovimientos", 21, 330, 10, 6, 52)], w1, 1034, 12, 10, 10, "206.25")
+    agregar_botones("INICIO", [Boton("5 · CERRAR MES", "CerrarMes", 21, 330, 20, 6, 52)], w1, 1035, 13, 11, 11, "499.35")
 
     # ---------- hoja nueva MOVIMIENTOS (sheet8)
     cols_m, vals_m, cf_m, nota4_m = hoja_movimientos()
     nuevas = [("MOVIMIENTOS", 8, 101, "Hoja8", (cols_m, vals_m),
-               "MOVIMIENTOS — INGRESOS Y SALIDAS DE BOLETAS (LIBRO DE REGISTRO)",
-               "Una fila por movimiento. INGRESO: llena el folio, la justificación y los datos de la boleta (columnas K a Z); si es un canje anota en «Reemplaza al folio» "
-               "el folio de la boleta que sale. SALIDA: folio, motivo y justificación. Luego presiona REGISTRAR MOVIMIENTOS: CUSTODIA se actualiza al instante.",
-               "REGISTRAR MOVIMIENTOS", "RegistrarMovimientos")]
+               "MOVIMIENTOS — BITÁCORA DEL DÍA A DÍA (correos de Garantías)",
+               "Una fila por folio. Escribe la primera fila completa (Fecha, Tipo, N° de documento y Folio); en las filas siguientes del mismo correo basta el folio (puedes pegar la columna). "
+               "En una DEVOLUCIÓN o COBRO, cuando el documento sale anota fecha, nombre y RUT de quien retira. Presiona REVISAR Y REGISTRAR. CUSTODIA no cambia hasta CERRAR MES.")]
     app = get("docProps/app.xml")
-    for nombre, n, rid_wb, code, (cols, vals), titulo, desc, txt_btn, macro in nuevas:
+    for nombre, n, rid_wb, code, (cols, vals), titulo, desc in nuevas:
         widths = [px(c[0]) for c in cols]
-        botones = [Boton("← INICIO", "IrInicio", 4, 110, 2, 4, 36), Boton(txt_btn, macro, 124, 220, 2, 4, 36), Boton("BUSCAR FOLIO", "BuscarFolio", 352, 120, 2, 4, 36)]
+        botones = [Boton("← INICIO", "IrInicio", 4, 110, 2, 4, 36), Boton("REVISAR Y REGISTRAR", "RegistrarMovimientos", 124, 200, 2, 4, 36),
+                   Boton("BUSCAR FOLIO", "BuscarFolio", 332, 120, 2, 4, 36), Boton("RESUMEN DEL MES", "ResumenMes", 460, 150, 2, 4, 36)]
         id0 = n * 1024 + 1
         rl = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
               '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing%d.vml"/>'
@@ -461,7 +481,7 @@ def main(orig, bas, modelo, salida):
             dibujos += d
             vmls += v
             rl, ct = nueva_ctrlprop(rl, rid, ct)
-        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=3, nota4=nota4_m, cf_xml=cf_m))
+        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=4, nota4=nota4_m, cf_xml=cf_m))
         put("xl/worksheets/_rels/sheet%d.xml.rels" % n, rl)
         put("xl/drawings/drawing%d.xml" % n,
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
@@ -491,17 +511,17 @@ def main(orig, bas, modelo, salida):
     ss = una_vez(ss, "</sst>", "<si><t>Motivo</t></si></sst>", "ss motivo")
     reemplazos = [
         (">Contabilidad ya no informa estos documentos. Confirma si fueron devueltos o hechos efectivos, marca DAR DE BAJA y presiona PROCESAR BAJAS.<",
-         ">Contabilidad ya no informa estos documentos. Confirma el motivo (COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO), elígelo en la columna ACCIÓN y presiona PROCESAR BAJAS.<", "bajas A2"),
+         ">Contabilidad ya no informa estos documentos y la bitácora no los explica. Confirma el motivo (COBRO, DEVOLUCIÓN, PRÓRROGA, CANJE, REFOLIADO u OTRO), elígelo en la columna ACCIÓN y presiona PROCESAR BAJAS.<", "bajas A2"),
         (">Documentos que salieron de CUSTODIA (devueltos o hechos efectivos), con fecha y período de la baja.<",
-         ">Documentos que salieron de CUSTODIA, con fecha, período y motivo de la baja (COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO).<", "hist A2"),
+         ">Documentos que salieron de CUSTODIA, con fecha, período, motivo y observación (quién retiró, N° de documento) de la baja.<", "hist A2"),
         (">Documentos que están en CUSTODIA pero Contabilidad ya no informa (devueltos o hechos efectivos). Marca DAR DE BAJA y presiona PROCESAR BAJAS dentro de la hoja.<",
-         ">Documentos que están en CUSTODIA pero Contabilidad ya no informa. Elige el motivo en ACCIÓN (COBRO, DEVOLUCIÓN, CANJE, REFOLIADO u OTRO) y presiona PROCESAR BAJAS dentro de la hoja.<", "inicio H19"),
+         ">Documentos que están en CUSTODIA, Contabilidad ya no informa y la bitácora no explica. Elige el motivo en ACCIÓN y presiona PROCESAR BAJAS dentro de la hoja.<", "inicio H19"),
         (">Versión 1.0 · diciembre 2026 · Tesorería SERVIU RM<", ">Versión %s · diciembre 2026 · Tesorería SERVIU RM<" % VERSION, "inicio B25"),
-        (">CONSULTAS<", ">CONSULTAS Y MOVIMIENTOS DEL DÍA (ingresos y salidas)<", "inicio B21"),
+        (">FLUJO MENSUAL — sigue los pasos en orden<", ">FIN DE MES — sigue los pasos en orden (el día a día se registra arriba, en MOVIMIENTOS)<", "inicio B12"),
         (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
-         ">Base maestra de las boletas en custodia: crece con CONSOLIDAR ARQUEO y con los INGRESOS de MOVIMIENTOS; baja con PROCESAR BAJAS y las SALIDAS. Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
+         ">Base maestra de las boletas en custodia. Cambia solo con CONSOLIDAR ARQUEO, PROCESAR BAJAS y CERRAR MES (el día a día se anota en MOVIMIENTOS). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",
-         ">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO. Para llevar la lista a las cajas usa IMPRIMIR LISTA.<", "arq A2"),
+         ">Documentos de la GLOBAL que no están en CUSTODIA y que la bitácora no explica. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO. Para llevar la lista a las cajas usa IMPRIMIR LISTA.<", "arq A2"),
     ]
     for viejo, nuevo, d in reemplazos:
         ss = una_vez(ss, viejo, nuevo, d)
