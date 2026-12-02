@@ -10,3 +10,5 @@ Custodia_Garantias/salida/construccion_log.txt
 Custodia_Garantias/salida/_trabajo.xlsx
 ~$*
 __pycache__/
+# Maquetas generadas con datos reales de la base (no versionar)
+Custodia_Garantias/salida/maqueta/
