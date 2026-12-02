@@ -1,10 +1,28 @@
 # CAMBIOS — respecto de la planilla original y del borrador `modCustodia.bas` v1.2
 
-> `PRUEBAS_V3.md` es el protocolo de pruebas en Excel real de la v3.0 (`probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos).
+> `PRUEBAS_V4.md` es el protocolo de pruebas en Excel real de la v3.0 (`probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos).
 
-## 0. Versión 3.0 (día a día y arqueo como un solo ciclo)
+## 0. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
 
-Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_V3.md` y el análisis de la conversación). Los movimientos del día **ya no tocan CUSTODIA**: viven en una bitácora que el arqueo usa para explicar las diferencias, y se aplican al **CERRAR MES**.
+Origen: las pruebas del usuario sobre la v3.0 («no me trae los datos», «que se diferencie lo que voy a ingresar», «por RUT pueden venir muchas boletas»). Lo aprobado sobre la maqueta: bitácora de solo lectura, ventanilla solo con devoluciones registradas y pegado de tablas incluido.
+
+| Novedad | Qué hace | Decisión tomada |
+|---|---|---|
+| **Formulario arriba, bitácora abajo** (hoja MOVIMIENTOS, filas 4-9 / 12+) | Se llena en 3 pasos (qué llegó · cuál boleta · quién retira). **AGREGAR** valida con el mismo motor, deshace si hay error y deja el motivo en el formulario. Conserva Tipo, fecha y N° para el siguiente folio del mismo correo. | La bitácora es de **solo lectura** (nada se escribe a mano). Se quitó la herencia silenciosa de datos hacia abajo. |
+| **Datos del folio al instante** | Panel bajo el formulario con emisor, deudor, RUT, monto y si ya tiene un movimiento. Por evento de hoja (`Worksheet_Change`) y por botón TRAER DATOS (por si los eventos están apagados). | Sin fórmulas en la hoja (Excel reparó las de la v3.0.1). |
+| **Completar el retiro** | Repetir una devolución/cobro pendiente con fecha, nombre y RUT anota el retiro en la fila existente. | |
+| **VENTANILLA** (hoja nueva) | RUT de la empresa → lista de sus boletas en custodia (primero las pendientes) → marcar «SÍ» → un solo nombre/RUT/fecha de retiro → REGISTRAR ENTREGA (todo o nada). MARCAR TODAS. | Solo se entregan boletas con devolución registrada (pendiente de retiro). |
+| **PEGAR CORREO** (hoja nueva) | Pegas la tabla del correo de Garantías; detecta el tipo por los títulos (INCORP. N° → ingreso; DOC. N° + RUT → devolución; DEVOLVER/INCORPORA → prórroga; sin títulos → lista de folios con el tipo elegido). Lo que no se puede agregar queda con el motivo. | Se pega en una hoja de apoyo (no se lee el portapapeles: es más estable). |
+| **ANULAR FILA** | Borra la fila abierta donde está el cursor. Las cerradas no se tocan. | |
+| **BUSCAR FOLIO** | Desde MOVIMIENTOS deja el folio en el formulario. | |
+
+Cambios técnicos: `modCustodia.bas` v4.0 (≈3.700 líneas), constantes `MOV_INI`/`FORM_*`/`V_*`/`P_*`, `UltimaFilaDatos` con fila inicial, `mSalFila` (folio → fila de su salida), 3 hojas nuevas (10 en total), 43 botones, evento en la hoja MOVIMIENTOS (`Hoja8`).
+
+> **Estado:** armado y verificado **sin Excel**. **No ejecutado en Excel real**: protocolo en `PRUEBAS_V4.md`.
+
+## 0b. Versión 3.0 (día a día y arqueo como un solo ciclo)
+
+Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_V4.md` y el análisis de la conversación). Los movimientos del día **ya no tocan CUSTODIA**: viven en una bitácora que el arqueo usa para explicar las diferencias, y se aplican al **CERRAR MES**.
 
 | Novedad | Qué hace | Decisión tomada (cámbiala si no sirve) |
 |---|---|---|
@@ -22,9 +40,9 @@ Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_
 
 Cambios técnicos: `modCustodia.bas` v3.0 (≈2.900 líneas; se reemplazó el bloque de movimientos de la v2.2 por el motor `AnalizarBitacora`, `CerrarMes` y `ResumenMes`; `CruzarPorArquear`, `CruzarBajas` e indicadores consultan la bitácora), hoja MOVIMIENTOS con 15 columnas y 3 validaciones, 30 botones, filas 21-25 de INICIO desplazadas a 23-27, CF de CUSTODIA: la fila verde solo para ingresos de los últimos 45 días. `herramientas/oraculo_bitacora.py` reproduce las reglas con datos reales.
 
-> **Estado:** armado y verificado **sin Excel**. **No compilado ni ejecutado en Excel real**: las pruebas están en `PRUEBAS_V3.md`.
+> **Estado:** armado y verificado **sin Excel**. **No compilado ni ejecutado en Excel real**: las pruebas están en `PRUEBAS_V4.md`.
 
-## 0b. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
+## 0c. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
 
 Cambios pedidos tras probar la v2.1: trabajar sobre la misma base CUSTODIA, con control visible y justificación, y sin avisos de vencidas.
 

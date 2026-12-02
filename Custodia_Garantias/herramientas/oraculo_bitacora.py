@@ -1,7 +1,7 @@
 """Oráculo de la bitácora (v3.0): reproduce en Python, de forma independiente de Excel, las reglas de AnalizarBitacora
 (estados de cada folio) y su efecto en el cruce del arqueo (POR ARQUEAR / BAJAS). Sirve para dos cosas:
   1) comprobar las reglas con datos reales (CUSTODIA de octubre + GLOBAL de noviembre + folios de los correos de Garantías);
-  2) generar los valores esperados del protocolo de pruebas en Excel (PRUEBAS_V3.md).
+  2) generar los valores esperados del protocolo de pruebas en Excel (PRUEBAS_V4.md).
 No lee ni escribe nada del libro de control. Uso:
     python3 oraculo_bitacora.py CONTROL_CUSTODIA_GARANTIAS.xlsx Vigentes_y_Sin_Certificar_Noviembre_2026.xlsx
 Requiere openpyxl.
