@@ -2,7 +2,22 @@
 
 > `PRUEBAS_V4.md` es el protocolo de pruebas en Excel real de la v3.0 (`probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos).
 
-## 0. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
+## 0. Versión 4.1 (impresión corregida y planilla más guiada) + flujograma
+
+Origen: el pantallazo de error de IMPRIMIR LISTA («dando formato a la lista · (5) Invalid procedure call») y el pedido de un flujograma completo y de una planilla más intuitiva al llenar las hojas.
+
+| Cambio | Qué hace |
+|---|---|
+| **IMPRIMIR LISTA corregida** | La causa era de **idioma**: Excel en español no acepta una fórmula en inglés dentro de un formato condicional creado por macro. Las bandas grises y las alertas ahora se pintan directo. Si no se puede abrir la vista previa (sin impresora), la lista se guarda en PDF en Documentos y se abre. |
+| **Estado de cada paso en INICIO** | Bajo cada botón aparece LISTO / PENDIENTE / EN ESPERA con el dato que corresponde (cuántos por arquear, cuántos marcados, cuántas bajas, cuántos movimientos abiertos). |
+| **SIGUIENTE PASO** | Una línea sobre la cuadratura dice qué hacer ahora (y «TODO AL DÍA» cuando el mes está cerrado). Se actualiza sola. |
+| **Formulario que se adapta** | Al elegir el tipo se atenúan los campos que no aplican (retiro solo en salidas, «Reemplaza a» solo en prórroga, etc.) y aparece una pista de qué anotar. |
+| **«QUÉ HACER AQUÍ» en las hojas** | POR ARQUEAR, BAJAS e INCIDENCIAS traen los pasos numerados y la leyenda de alertas; INICIO explica los colores. |
+| **Flujograma** | `salida/FLUJOGRAMA_PROCESO.pdf` (5 páginas A3): vista general, día a día por tipo de correo, estados de una boleta, fin de mes paso a paso (con el origen de POR ARQUEAR y BAJAS) y mapa de hojas, botones y colores. Se regenera con `herramientas/flujograma/render.py`. |
+
+> **Estado:** armado y verificado **sin Excel**; el error de impresión se corrigió por análisis del mensaje (no se pudo reproducir aquí).
+
+## 0b. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
 
 Origen: las pruebas del usuario sobre la v3.0 («no me trae los datos», «que se diferencie lo que voy a ingresar», «por RUT pueden venir muchas boletas»). Lo aprobado sobre la maqueta: bitácora de solo lectura, ventanilla solo con devoluciones registradas y pegado de tablas incluido.
 
@@ -20,7 +35,7 @@ Cambios técnicos: `modCustodia.bas` v4.0 (≈3.700 líneas), constantes `MOV_IN
 
 > **Estado:** armado y verificado **sin Excel**. **No ejecutado en Excel real**: protocolo en `PRUEBAS_V4.md`.
 
-## 0b. Versión 3.0 (día a día y arqueo como un solo ciclo)
+## 0c. Versión 3.0 (día a día y arqueo como un solo ciclo)
 
 Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_V4.md` y el análisis de la conversación). Los movimientos del día **ya no tocan CUSTODIA**: viven en una bitácora que el arqueo usa para explicar las diferencias, y se aplican al **CERRAR MES**.
 
@@ -42,7 +57,7 @@ Cambios técnicos: `modCustodia.bas` v3.0 (≈2.900 líneas; se reemplazó el bl
 
 > **Estado:** armado y verificado **sin Excel**. **No compilado ni ejecutado en Excel real**: las pruebas están en `PRUEBAS_V4.md`.
 
-## 0c. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
+## 0d. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
 
 Cambios pedidos tras probar la v2.1: trabajar sobre la misma base CUSTODIA, con control visible y justificación, y sin avisos de vencidas.
 

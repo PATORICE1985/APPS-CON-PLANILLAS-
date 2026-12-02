@@ -1,4 +1,4 @@
-"""Verifica el .xlsm armado sin Excel (v4.0). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm"""
+"""Verifica el .xlsm armado sin Excel (v4.1). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm"""
 import io
 import os
 import re
@@ -156,7 +156,7 @@ chk((ini["H7"].value, ini["E7"].value, ini["Q10"].value) == (20214, 20258, "CUAD
 mer = [str(r) for r in ini.merged_cells.ranges]
 chk("H11:R11" in mer and str(ini["H11"].value).startswith("Aquí se registra el día a día") and "llena el formulario" in str(ini["H11"].value), "INICIO: bloque DÍA A DÍA en H11:R11")
 chk("H21:R21" in mer and str(ini["H21"].value).startswith("Aplica a CUSTODIA"), "INICIO: paso 5 CERRAR MES descrito en H21:R21")
-chk(ini["B23"].value == "CONSULTAS" and "B23:R23" in mer and ini["B27"].value.startswith("Versión 4.0") and "B27:R27" in mer, "INICIO: filas 21-25 desplazadas a 23-27 (consultas, nota y versión 4.0)")
+chk(ini["B23"].value == "CONSULTAS" and "B23:R23" in mer and ini["B27"].value.startswith("Versión 4.1") and "B27:R27" in mer, "INICIO: filas 21-25 desplazadas a 23-27 (consultas, nota y versión 4.1)")
 si1 = zx.read("xl/worksheets/sheet1.xml").decode()
 filas = [int(x) for x in re.findall(r'<row r="(\d+)"', si1)]
 chk(filas == sorted(set(filas)), "INICIO: filas en orden ascendente y sin repetir (%s)" % filas)

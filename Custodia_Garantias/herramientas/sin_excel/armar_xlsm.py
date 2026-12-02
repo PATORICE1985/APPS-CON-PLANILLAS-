@@ -23,7 +23,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "4.0"
+VERSION = "4.1"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -323,6 +323,14 @@ def hoja_movimientos(ctrls):
         '<cfRule type="expression" dxfId="13" priority="5"><formula>$K%d="Pendiente de retiro"</formula></cfRule></conditionalFormatting>'
         '<conditionalFormatting sqref="A%d:J%d M%d:N%d"><cfRule type="expression" dxfId="11" priority="6"><formula>$O%d&lt;&gt;""</formula></cfRule></conditionalFormatting>'
         % (ini, n, ini, ini, ini, ini, n, ini, ini, ini, n, ini, n, ini))
+    # campos que no aplican al tipo elegido se atenúan (gris): retiro solo en salidas, «Reemplaza a» solo en prórroga, etc.
+    def atenuar(rango, formula, prioridad):
+        return ('<conditionalFormatting sqref="%s"><cfRule type="expression" dxfId="10" priority="%d"><formula>%s</formula></cfRule></conditionalFormatting>'
+                % (rango, prioridad, esc(formula)))
+    cf += atenuar("G6:I6", 'AND($B$6<>"",$B$6<>"DEVOLUCIÓN",$B$6<>"COBRO",$B$6<>"OTRA SALIDA")', 7)
+    cf += atenuar("E6", 'AND($B$6<>"",$B$6<>"PRÓRROGA")', 8)
+    cf += atenuar("C6", 'OR($B$6="COBRO",$B$6="REINGRESO",$B$6="OTRA SALIDA")', 9)
+    cf += atenuar("F6", 'AND($B$6<>"",$B$6<>"DEVOLUCIÓN")', 10)
     return xml_libre("Hoja8", cols, f, merges, pane, cf, vals, ctrls, "A1:O12")
 
 
@@ -522,11 +530,22 @@ def main(orig, bas, modelo, salida):
     def fila_paso(n, texto):
         return ('<row r="%d" spans="2:18" ht="44.1" customHeight="1" x14ac:dyDescent="0.25">' % n + celda_txt("H%d" % n, 18, texto) +
                 "".join('<c r="%s%d" s="18"/>' % (letra(i), n) for i in range(9, 19)) + "</row>")
+    def fila_estado(n, texto, estilo=2, ht=None):
+        ht_attr = ' ht="%s" customHeight="1"' % ht if ht else ""
+        return ('<row r="%d" spans="2:18"%s x14ac:dyDescent="0.25">' % (n, ht_attr) + celda_txt("B%d" % n, estilo, texto) +
+                "".join('<c r="%s%d" s="%d"/>' % (letra(i), n, estilo) for i in range(3, 19)) + "</row>")
+    txt_est = "Se actualiza solo: aquí verás si este paso está LISTO o PENDIENTE."
+    txt_sig = "SIGUIENTE PASO:  se actualiza solo según lo que hagas. Registra los correos en DÍA A DÍA y, cuando llegue la GLOBAL de Contabilidad, presiona «1 · CARGAR GLOBAL DEL MES»."
+    s1 = una_vez(s1, '<row r="10" ', fila_estado(9, txt_sig, 15, "26") + '<row r="10" ', "fila 9")
     s1 = una_vez(s1, '<row r="12" ', fila_paso(11, desc11) + '<row r="12" ', "fila 11")
-    s1 = una_vez(s1, '<row r="23" ', fila_paso(21, desc21) + '<row r="23" ', "fila 21")
+    s1 = una_vez(s1, '<row r="15" ', fila_estado(14, txt_est) + '<row r="15" ', "fila 14")
+    s1 = una_vez(s1, '<row r="17" ', fila_estado(16, txt_est) + '<row r="17" ', "fila 16")
+    s1 = una_vez(s1, '<row r="19" ', fila_estado(18, txt_est) + '<row r="19" ', "fila 18")
+    s1 = una_vez(s1, '<row r="23" ', fila_estado(20, txt_est) + fila_paso(21, desc21) + fila_estado(22, txt_est) + '<row r="23" ', "fila 21")
     for viejo_m, nuevo_m in (("B21:R21", "B23:R23"), ("B24:R24", "B26:R26"), ("B25:R25", "B27:R27")):
         s1 = una_vez(s1, '<mergeCell ref="%s"/>' % viejo_m, '<mergeCell ref="%s"/>' % nuevo_m, "merge " + viejo_m)
-    s1 = una_vez(s1, '<mergeCells count="28">', '<mergeCells count="30"><mergeCell ref="H11:R11"/><mergeCell ref="H21:R21"/>', "merges inicio")
+    s1 = una_vez(s1, '<mergeCells count="28">', '<mergeCells count="36"><mergeCell ref="H11:R11"/><mergeCell ref="H21:R21"/>' +
+                 "".join('<mergeCell ref="B%d:R%d"/>' % (f, f) for f in (9, 14, 16, 18, 20, 22)), "merges inicio")
     s1 = s1.replace("<xdr:row>21</xdr:row>", "<xdr:row>23</xdr:row>")          # botones de consulta: bajan 2 filas
     put(ruta_hoja["INICIO"], s1)
     dx1 = get("xl/drawings/" + ti["drawing"]).replace("<xdr:row>21</xdr:row>", "<xdr:row>23</xdr:row>")
@@ -608,17 +627,21 @@ def main(orig, bas, modelo, salida):
     ss = una_vez(ss, "</sst>", "<si><t>Motivo</t></si></sst>", "ss motivo")
     reemplazos = [
         (">Contabilidad ya no informa estos documentos. Confirma si fueron devueltos o hechos efectivos, marca DAR DE BAJA y presiona PROCESAR BAJAS.<",
-         ">Contabilidad ya no informa estos documentos y la bitácora no los explica. Confirma el motivo (COBRO, DEVOLUCIÓN, PRÓRROGA, CANJE, REFOLIADO u OTRO), elígelo en la columna ACCIÓN y presiona PROCESAR BAJAS.<", "bajas A2"),
+         ">QUÉ HACER AQUÍ:  1) Confirma por qué salió cada boleta (Contabilidad ya no la informa y la bitácora no la explica)  ·  2) Elige el motivo en la columna ACCIÓN: COBRO, DEVOLUCIÓN, PRÓRROGA, CANJE, REFOLIADO u OTRO (OTRO y CANJE piden Observación)  ·  3) Presiona PROCESAR BAJAS, solo con las que ya confirmaste.<", "bajas A2"),
         (">Documentos que salieron de CUSTODIA (devueltos o hechos efectivos), con fecha y período de la baja.<",
          ">Documentos que salieron de CUSTODIA, con fecha, período, motivo y observación (quién retiró, N° de documento) de la baja.<", "hist A2"),
         (">Documentos que están en CUSTODIA pero Contabilidad ya no informa (devueltos o hechos efectivos). Marca DAR DE BAJA y presiona PROCESAR BAJAS dentro de la hoja.<",
          ">Documentos que están en CUSTODIA, Contabilidad ya no informa y la bitácora no explica. Elige el motivo en ACCIÓN y presiona PROCESAR BAJAS dentro de la hoja.<", "inicio H19"),
+        (">Folios de la GLOBAL que no se encontraron en el arqueo. Cada mes vuelven a POR ARQUEAR marcados como INCIDENCIA PREVIA.<",
+         ">Aquí no se escribe: se llena sola en CONSOLIDAR ARQUEO (NO ENCONTRADO). Cada mes vuelven a POR ARQUEAR como INCIDENCIA PREVIA y quedan RESUELTA cuando la boleta llega (ingreso en la bitácora o ENCONTRADO).<", "incid A2"),
+        (">Las hojas están protegidas: todo se opera con los botones. Antes de consolidar o dar de baja se guarda un respaldo en la carpeta \"Respaldos\", junto a este archivo.<",
+         ">COLORES: AMARILLO = lo escribes tú · AZUL o BLANCO = lo llena la planilla · VERDE = OK · ROJO = error o revisar · ÁMBAR = pendiente · Hojas protegidas: todo con botones, con respaldo automático<", "inicio footer"),
         (">Versión 1.0 · diciembre 2026 · Tesorería SERVIU RM<", ">Versión %s · diciembre 2026 · Tesorería SERVIU RM<" % VERSION, "inicio B25"),
         (">FLUJO MENSUAL — sigue los pasos en orden<", ">FIN DE MES — sigue los pasos en orden (el día a día se registra arriba, en MOVIMIENTOS)<", "inicio B12"),
         (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
          ">Base maestra de las boletas en custodia. Cambia solo con CONSOLIDAR ARQUEO, PROCESAR BAJAS y CERRAR MES (el día a día se anota en MOVIMIENTOS). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",
-         ">Documentos de la GLOBAL que no están en CUSTODIA y que la bitácora no explica. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO. Para llevar la lista a las cajas usa IMPRIMIR LISTA.<", "arq A2"),
+         ">QUÉ HACER AQUÍ:  1) IMPRIMIR LISTA y busca cada documento en las cajas  ·  2) En la columna amarilla RESULTADO elige ENCONTRADO o NO ENCONTRADO (puedes hacerlo por partes)  ·  3) Vuelve a INICIO y presiona 3 · CONSOLIDAR ARQUEO.   Alerta: INCIDENCIA PREVIA = ya se buscó antes y no estaba · POSIBLE REFOLIADO = mismo N° de documento y RUT que otro folio ya en CUSTODIA.<", "arq A2"),
     ]
     for viejo, nuevo, d in reemplazos:
         ss = una_vez(ss, viejo, nuevo, d)

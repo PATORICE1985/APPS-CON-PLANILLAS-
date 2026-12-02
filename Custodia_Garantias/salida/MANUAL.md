@@ -1,4 +1,4 @@
-# Manual — Control de Custodia de Garantías (versión 4.0)
+# Manual — Control de Custodia de Garantías (versión 4.1)
 
 > **La idea en una línea:** `CUSTODIA (foto del último arqueo) + movimientos del mes = GLOBAL de Contabilidad`.
 > El día a día se anota en la hoja **MOVIMIENTOS** (formulario + bitácora). **CUSTODIA no se toca durante el mes**: se actualiza al hacer el arqueo y **CERRAR MES**.
@@ -52,4 +52,4 @@ En CUSTODIA la columna **F.Término** se colorea sola: rojo vence en 30 días o 
 
 ## 4. Si algo falla
 
-Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo para volver atrás. Si ocurre en Excel, envía el pantallazo del mensaje. Las pruebas de la versión 4.0 están en `PRUEBAS_V4.md`.
+Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo para volver atrás. Si ocurre en Excel, envía el pantallazo del mensaje. Las pruebas están en `PRUEBAS_V4.md`. Para entender todo el proceso de un vistazo, mira `FLUJOGRAMA_PROCESO.pdf` (5 páginas): vista general, día a día, estados de una boleta, fin de mes paso a paso y mapa de hojas y botones.

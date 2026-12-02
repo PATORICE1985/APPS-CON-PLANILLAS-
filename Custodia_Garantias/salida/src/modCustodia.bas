@@ -2,7 +2,7 @@ Attribute VB_Name = "modCustodia"
 Option Explicit
 '==============================================================================
 ' CONTROL DE CUSTODIA DE GARANTÍAS · Tesorería SERVIU Metropolitano
-' Versión 4.0
+' Versión 4.1
 '------------------------------------------------------------------------------
 ' DÍA A DÍA (hoja MOVIMIENTOS): cada correo de Garantías se anota en la bitácora (ingreso, devolución, cobro,
 '   prórroga, reingreso). CUSTODIA NO se toca durante el mes: la bitácora registra, revisa y explica.
@@ -33,7 +33,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "4.0"
+Public Const VERSION_MACRO As String = "4.1"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -109,6 +109,12 @@ Private Const FORM_MSG As Long = 8                  '              mensaje del f
 Private Const FILA_MAX_MOV As Long = 6000           '              última fila con validaciones
 Private Const TXT_PANEL As String = "Escribe el folio y aquí aparecen los datos de la boleta (emisor, deudor, RUT, monto)."
 Private Const TXT_NOEXISTE As String = "No está en CUSTODIA, GLOBAL ni historial: revisa el número"
+Private Const K_SIG As String = "B9"                ' INICIO: SIGUIENTE PASO
+Private Const K_PASO1 As String = "B14"             '         estado del paso 1 (bajo su botón)
+Private Const K_PASO2 As String = "B16"
+Private Const K_PASO3 As String = "B18"
+Private Const K_PASO4 As String = "B20"
+Private Const K_PASO5 As String = "B22"
 Private Const H_VENT As String = "VENTANILLA"
 Private Const H_PEGAR As String = "PEGAR CORREO"
 Private Const V_RUT As String = "B5"                ' VENTANILLA: RUT de la empresa
@@ -864,7 +870,7 @@ Public Sub ImprimirPorArquear()
     Dim a As Variant, datos() As Variant, sel() As Long, cab As Variant, anchos As Variant
     Dim nTot As Long, n As Long, nMarc As Long, r As Long, i As Long, ri As Long, u As Long, j As Long
     Dim periodo As String, etapa As String, msgErr As String, numErr As Long, paginas As Long
-    Dim v As Variant, rutaPdf As String
+    Dim v As Variant, rutaPdf As String, alertas() As Long, nAl As Long
 
     On Error GoTo Fallo
     etapa = "leyendo POR ARQUEAR"
@@ -912,7 +918,7 @@ Public Sub ImprimirPorArquear()
 
     ' --- Datos de la lista: solo las columnas útiles para buscar el documento
     etapa = "preparando los datos"
-    ReDim datos(1 To n, 1 To 10)
+    ReDim datos(1 To n, 1 To 10): ReDim alertas(1 To n)
     For i = 1 To n
         ri = sel(i)
         datos(i, 1) = a(ri, C_FOLIO)
@@ -922,7 +928,10 @@ Public Sub ImprimirPorArquear()
         datos(i, 5) = a(ri, C_FTERM)
         datos(i, 6) = a(ri, C_ES)
         datos(i, 7) = a(ri, C_MONTO)
-        If Txt(a(ri, C_ARQ_ALERTA)) <> "" Then datos(i, 8) = a(ri, C_ARQ_ALERTA)
+        If Txt(a(ri, C_ARQ_ALERTA)) <> "" Then
+            datos(i, 8) = a(ri, C_ARQ_ALERTA)
+            nAl = nAl + 1: alertas(nAl) = i
+        End If
         If Txt(a(ri, C_ARQ_OBS)) <> "" Then datos(i, 10) = a(ri, C_ARQ_OBS)
     Next i
     Erase sel
@@ -968,14 +977,17 @@ Public Sub ImprimirPorArquear()
     wsP.Range("E2:E" & n + 1).NumberFormat = "dd-mm-yyyy"
     wsP.Range("G2:G" & n + 1).NumberFormat = "#,##0"
     wsP.Range("H2:H" & n + 1).Font.Size = 8
-    With wsP.Range("H2:H" & n + 1).FormatConditions.Add(Type:=xlCellValue, Operator:=xlNotEqual, Formula1:="=""""")
-        .Font.Bold = True
-        .Font.Color = RGB(156, 0, 6)
-        .Interior.Color = RGB(255, 242, 204)
-    End With
-    With wsP.Range("A2:G" & n + 1).FormatConditions.Add(Type:=xlExpression, Formula1:="=MOD(ROW(),2)=1")
-        .Interior.Color = RGB(242, 242, 242)
-    End With
+    ' Bandas y alertas con formato directo (un formato condicional con fórmula depende del idioma de Excel)
+    For i = 1 To n
+        If i Mod 2 = 0 Then wsP.Range(wsP.Cells(i + 1, 1), wsP.Cells(i + 1, 7)).Interior.Color = RGB(242, 242, 242)
+    Next i
+    For i = 1 To nAl
+        With wsP.Cells(alertas(i) + 1, 8)
+            .Font.Bold = True
+            .Font.Color = RGB(156, 0, 6)
+            .Interior.Color = RGB(255, 242, 204)
+        End With
+    Next i
     wsP.Rows("2:" & n + 1).AutoFit
 
     ' --- Página: Carta horizontal, todas las columnas en el ancho de una hoja, títulos repetidos
@@ -1614,6 +1626,7 @@ Private Sub ActualizarLineaMov()
         End If
     End With
     Proteger wsI
+    ActualizarPasosDesdeHojas                          ' estados de los pasos y SIGUIENTE PASO
 End Sub
 
 Private Function UltimaFilaDatos(ws As Worksheet, ByVal nCols As Long, ByVal filaIni As Long) As Long
@@ -2089,6 +2102,7 @@ Public Sub FolioCambio(ByVal Target As Range)
     If rng Is Nothing Then Exit Sub
     Application.EnableEvents = False
     ActualizarPanelForm
+    If Not Application.Intersect(Target, ws.Cells(FORM_FILA, M_TIPO)) Is Nothing Then MensajeForm HintTipo(TipoCanon(ws.Cells(FORM_FILA, M_TIPO).Value2)), 0
 Salida:
     On Error Resume Next
     Application.EnableEvents = True
@@ -2293,6 +2307,147 @@ End Sub
 Public Sub IrPegarCorreo()
     IrA H_PEGAR
 End Sub
+
+
+'==============================================================================
+' PORTADA: estado de cada paso y SIGUIENTE PASO (se actualiza solo cada vez que cambia algo)
+'==============================================================================
+Private Sub PonerPaso(wsI As Worksheet, ByVal celda As String, ByVal texto As String, ByVal nivel As Long)
+    With wsI.Range(celda)
+        .Value = texto
+        Select Case nivel
+            Case 1
+                .Font.Color = RGB(55, 86, 35)             ' listo
+            Case 2
+                .Font.Color = RGB(156, 87, 0)             ' pendiente
+            Case Else
+                .Font.Color = RGB(128, 128, 128)          ' en espera
+        End Select
+    End With
+End Sub
+
+Private Sub ActualizarPasos(ByVal nG As Long, ByVal nA As Long, ByVal nMarcA As Long, ByVal nB As Long, ByVal nMarcB As Long)
+    Dim wsI As Worksheet, sig As String, hayG As Boolean, sinMarcar As Long, nivelSig As Long
+    On Error Resume Next
+    Set wsI = Hoja(H_INICIO)
+    Desproteger wsI
+    hayG = (nG > 0)
+    sinMarcar = nA - nMarcA
+
+    If hayG Then
+        PonerPaso wsI, K_PASO1, "LISTO · " & Txt(wsI.Range(K_PERIODO).Value) & " cargada (" & Txt(wsI.Range(K_PERIODO_SUB).Value) & "): " & FmtMiles(nG) & " documentos", 1
+    Else
+        PonerPaso wsI, K_PASO1, "PENDIENTE · todavía no hay GLOBAL cargada (llega por correo de Contabilidad el último día del mes)", 2
+    End If
+
+    If Not hayG Then
+        PonerPaso wsI, K_PASO2, "EN ESPERA · se habilita al cargar la GLOBAL", 0
+    ElseIf nA = 0 Then
+        PonerPaso wsI, K_PASO2, "LISTO · no hay documentos por arquear", 1
+    ElseIf sinMarcar > 0 Then
+        PonerPaso wsI, K_PASO2, "PENDIENTE · " & FmtMiles(nA) & " por arquear, " & FmtMiles(nMarcA) & " ya marcados (faltan " & FmtMiles(sinMarcar) & "). IMPRIMIR LISTA sirve para llevarla a las cajas", 2
+    Else
+        PonerPaso wsI, K_PASO2, "LISTO · los " & FmtMiles(nA) & " están marcados: sigue con el paso 3", 1
+    End If
+
+    If Not hayG Then
+        PonerPaso wsI, K_PASO3, "EN ESPERA · se habilita al cargar la GLOBAL", 0
+    ElseIf nMarcA > 0 Then
+        PonerPaso wsI, K_PASO3, "PENDIENTE · " & FmtMiles(nMarcA) & " documento(s) marcados esperan CONSOLIDAR ARQUEO", 2
+    ElseIf nA = 0 Then
+        PonerPaso wsI, K_PASO3, "LISTO · no hay nada que consolidar", 1
+    Else
+        PonerPaso wsI, K_PASO3, "EN ESPERA · primero marca el RESULTADO en POR ARQUEAR (paso 2)", 0
+    End If
+
+    If Not hayG Then
+        PonerPaso wsI, K_PASO4, "EN ESPERA · se habilita al cargar la GLOBAL", 0
+    ElseIf nB = 0 Then
+        PonerPaso wsI, K_PASO4, "LISTO · no hay bajas por confirmar", 1
+    ElseIf nMarcB > 0 Then
+        PonerPaso wsI, K_PASO4, "PENDIENTE · " & FmtMiles(nMarcB) & " baja(s) con motivo elegido: en BAJAS presiona PROCESAR BAJAS (quedan " & FmtMiles(nB) & " en la lista)", 2
+    Else
+        PonerPaso wsI, K_PASO4, "PENDIENTE · " & FmtMiles(nB) & " baja(s) por confirmar: en BAJAS elige el motivo en la columna ACCIÓN", 2
+    End If
+
+    If mNAb = 0 Then
+        PonerPaso wsI, K_PASO5, "LISTO · no hay movimientos abiertos en la bitácora", 1
+    ElseIf mNErr > 0 Then
+        PonerPaso wsI, K_PASO5, "PENDIENTE · hay " & mNErr & " fila(s) con error en MOVIMIENTOS: corrígelas (ANULAR FILA) antes de cerrar", 2
+    Else
+        PonerPaso wsI, K_PASO5, "PENDIENTE · " & FmtMiles(mNAb) & " movimiento(s) abiertos (los pendientes de retiro quedan abiertos). Cierra cuando termines los pasos 1 a 4", 2
+    End If
+
+    nivelSig = 2
+    If Not hayG Then
+        sig = "SIGUIENTE PASO:  registra los correos en DÍA A DÍA. Cuando llegue la GLOBAL de Contabilidad, presiona «1 · CARGAR GLOBAL DEL MES»."
+    ElseIf sinMarcar > 0 Then
+        sig = "SIGUIENTE PASO:  paso 2 — busca en las cajas los " & FmtMiles(sinMarcar) & " documentos de POR ARQUEAR (IMPRIMIR LISTA) y marca ENCONTRADO o NO ENCONTRADO."
+    ElseIf nMarcA > 0 Then
+        sig = "SIGUIENTE PASO:  paso 3 — presiona «3 · CONSOLIDAR ARQUEO»."
+    ElseIf nB > 0 Then
+        sig = "SIGUIENTE PASO:  paso 4 — en BAJAS elige el motivo de cada una y presiona PROCESAR BAJAS."
+    ElseIf mNAb > 0 Then
+        sig = "SIGUIENTE PASO:  paso 5 — presiona «5 · CERRAR MES» para aplicar los movimientos del mes."
+    Else
+        sig = "TODO AL DÍA:  el arqueo del mes está cerrado y cuadra con la GLOBAL."
+        nivelSig = 1
+    End If
+    With wsI.Range(K_SIG)
+        .Value = sig
+        .MergeArea.Font.Bold = True
+        If nivelSig = 1 Then
+            .MergeArea.Interior.Color = RGB(226, 239, 218)
+            .MergeArea.Font.Color = RGB(55, 86, 35)
+        Else
+            .MergeArea.Interior.Color = RGB(255, 242, 204)
+            .MergeArea.Font.Color = RGB(156, 87, 0)
+        End If
+    End With
+    Proteger wsI
+End Sub
+
+' Lee los conteos de las hojas (rápido) y actualiza los estados de la portada
+Private Sub ActualizarPasosDesdeHojas()
+    Dim wsA As Worksheet, wsB As Worksheet, nG As Long, nA As Long, nMarcA As Long, nB As Long, nMarcB As Long, v As Variant, r As Long
+    On Error Resume Next
+    nG = NumFilas(Hoja(H_GLOBAL))
+    Set wsA = Hoja(H_ARQ): nA = NumFilas(wsA)
+    If nA > 0 Then
+        v = LeerColumna(wsA, C_ARQ_RES, FILA_INI, FILA_INI + nA - 1)
+        For r = 1 To nA
+            If Txt(v(r, 1)) <> "" Then nMarcA = nMarcA + 1
+        Next r
+    End If
+    Set wsB = Hoja(H_BAJ): nB = NumFilas(wsB)
+    If nB > 0 Then
+        v = LeerColumna(wsB, C_BAJ_ACCION, FILA_INI, FILA_INI + nB - 1)
+        For r = 1 To nB
+            If Txt(v(r, 1)) <> "" Then nMarcB = nMarcB + 1
+        Next r
+    End If
+    ActualizarPasos nG, nA, nMarcA, nB, nMarcB
+End Sub
+
+' Pista de ayuda según el tipo elegido en el formulario
+Private Function HintTipo(ByVal tipo As String) As String
+    Select Case tipo
+        Case "INGRESO"
+            HintTipo = "INGRESO: anota la fecha y el N° del correo «INC N° …» y el folio. El retiro no se usa."
+        Case "DEVOLUCION"
+            HintTipo = "DEVOLUCIÓN: fecha, N° de la planilla y folio. Si el cliente aún no retira, agrégala así (queda «Pendiente de retiro»); cuando retire, repite el folio con fecha, nombre y RUT de quien retira."
+        Case "COBRO"
+            HintTipo = "COBRO: fecha y folio. Cuando se entregue a Garantías, anota fecha, nombre y RUT de quien retira."
+        Case "PRORROGA"
+            HintTipo = "PRÓRROGA: Folio = el NUEVO; «Reemplaza a» = el ANTIGUO (queda adjunto al nuevo). El N° viene en el correo."
+        Case "REINGRESO"
+            HintTipo = "REINGRESO: fecha y folio de la boleta que vuelve a custodia (por ejemplo, una que no se cobró)."
+        Case "OTRA"
+            HintTipo = "OTRA SALIDA: fecha, folio y el motivo en Observación."
+        Case Else
+            HintTipo = "Llena el formulario y presiona AGREGAR A LA BITÁCORA. Si algo falta o no calza, el motivo aparece aquí."
+    End Select
+End Function
 
 '==============================================================================
 ' VENTANILLA: entrega por RUT (llega un cliente a buscar sus boletas)

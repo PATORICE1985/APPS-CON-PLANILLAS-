@@ -1,4 +1,4 @@
-# Pruebas de la versión 4.0 — para hacer en Excel (en una COPIA del archivo)
+# Pruebas de la versión 4.1 — para hacer en Excel (en una COPIA del archivo)
 
 > **Estado honesto:** la v4.0 se armó y se revisó **sin Excel** (estructura del archivo, código leído con 3 lectores independientes, revisión estática del VBA, detección de títulos de las tablas de tus correos y un oráculo en Python con tus datos de noviembre). **Nunca se ejecutó en Excel real.** Estas pruebas sirven para eso: si algo no da lo esperado, mándame el pantallazo del mensaje o de la hoja.
 
@@ -36,8 +36,13 @@ La hoja trae la GLOBAL de octubre (corte 31-10-2026) y CUSTODIA = 20.214. Botón
 ## D. Noviembre con tus correos (el arqueo real)
 Igual que en la v3: registra los correos (pegándolos), **Paso 1 · CARGAR GLOBAL**, y compara. Con los 8 correos de muestra, el oráculo (`herramientas/oraculo_bitacora.py`) da **POR ARQUEAR 553 → 526** y **BAJAS 416 → 371**; 2 cobros siguen informados por Contabilidad (REVISAR). **Paso 5 · CERRAR MES**: CUSTODIA = 20.214 + 27 − 34 = **20.207** si los 29 cobros están *Retirados*, y las devoluciones *Pendientes de retiro* se quedan abiertas.
 
+## D2. Portada e impresión (v4.1)
+1. En INICIO, bajo cada botón de paso, aparece LISTO / PENDIENTE / EN ESPERA y sobre la cuadratura una línea **SIGUIENTE PASO**; cambian solas al cargar la GLOBAL, marcar el arqueo o agregar movimientos.
+2. Al elegir un Tipo en el formulario se atenúan los campos que no aplican y aparece una pista.
+3. **IMPRIMIR LISTA** (hoja POR ARQUEAR): debe abrir la vista previa Carta horizontal con las filas de POR ARQUEAR. Si no hay impresora, guarda un PDF en Documentos y lo abre. El error anterior («dando formato a la lista · (5) Invalid procedure call») ya no debe aparecer.
+
 ## E. Qué no debe ocurrir
-- Ningún «ERROR · v4.0» ni cuadro de reparación al abrir.
+- Ningún «ERROR · v4.1» ni cuadro de reparación al abrir.
 - CUSTODIA no cambia al agregar movimientos; solo en los pasos 3, 4 y 5.
 - La bitácora (abajo) no se puede escribir a mano.
 - La GLOBAL no se modifica nunca.
