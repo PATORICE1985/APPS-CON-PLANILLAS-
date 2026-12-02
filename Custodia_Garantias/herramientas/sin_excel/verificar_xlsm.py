@@ -90,6 +90,9 @@ print("     módulos en dir:", mods)
 chk(mods == ["ThisWorkbook"] + ["Hoja%d" % i for i in range(1, 9)] + ["modCustodia"], "10 módulos: ThisWorkbook + Hoja1..8 + modCustodia")
 src = ovba.decompress(o.openstream("VBA/modCustodia").read())
 chk(src == open(bas, "rb").read(), "el código de modCustodia guardado es IDÉNTICO al .bas (%d bytes)" % len(src))
+tm = ovba.decompress(o.openstream("VBA/Hoja8").read()).decode("cp1252")
+chk("Private Sub Worksheet_Change(ByVal Target As Range)" in tm and "modCustodia.FolioCambio Target" in tm and re.search(r"^Public Sub FolioCambio\(", open(bas, "rb").read().decode("cp1252"), re.M),
+    "hoja MOVIMIENTOS (Hoja8): Worksheet_Change -> modCustodia.FolioCambio (datos del folio al escribirlo)")
 tw = ovba.decompress(o.openstream("VBA/ThisWorkbook").read()).decode("cp1252")
 chk("Private Sub Workbook_Open()" in tw and "modCustodia.AlAbrir" in tw, "ThisWorkbook contiene Workbook_Open -> modCustodia.AlAbrir")
 sheets_cn = re.findall(r'<sheetPr codeName="([^"]+)"', "".join(zx.read("xl/worksheets/sheet%d.xml" % i).decode() for i in range(1, 9)))
@@ -117,10 +120,9 @@ chk(len(mov.data_validations.dataValidation) == 3, "MOVIMIENTOS: 3 validaciones 
 chk(mov.freeze_panes == "E6", "MOVIMIENTOS: paneles congelados (fecha, tipo, N° y folio siempre visibles)")
 chk(mov.protection.sheet, "MOVIMIENTOS protegida (clave tesoreria)")
 sx = zx.read("xl/worksheets/sheet8.xml").decode()
-chk('t="shared" ref="M6:M6000"' in sx and 't="shared" ref="P6:P6000"' in sx and 'fullCalcOnLoad="1"' in zx.read("xl/workbook.xml").decode()
-    and sx.count('hidden="1"') == 3, "MOVIMIENTOS: columna Documento con fórmula (datos al escribir el folio), auxiliares P:R ocultas y recálculo al abrir")
 stx = zx.read("xl/styles.xml").decode()
 xfs = re.findall(r"<xf\b[^>]*?(?:/>|>.*?</xf>)", re.search(r"<cellXfs[^>]*>(.*?)</cellXfs>", stx, re.S).group(1), re.S)
+chk('<f ' not in sx and 'fullCalcOnLoad' not in zx.read("xl/workbook.xml").decode(), "MOVIMIENTOS: sin fórmulas en la hoja (los datos del folio los muestra una macro de la hoja)")
 estilo_col = {int(a): int(b) for a, b in re.findall(r'<col min="(\d+)" max="\1" width="[^"]+" style="(\d+)"', sx)}
 desbloq = lambda i: 'locked="0"' in xfs[i]  # noqa: E731
 chk(len(xfs) == 25 and all(desbloq(estilo_col[c]) for c in range(1, 11)) and not any(desbloq(estilo_col[c]) for c in range(11, 16)),

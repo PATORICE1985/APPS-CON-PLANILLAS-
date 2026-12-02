@@ -31,6 +31,8 @@ NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 BASE_WORKBOOK = "0{00020819-0000-0000-C000-000000000046}"
 BASE_SHEET = "0{00020820-0000-0000-C000-000000000046}"
 THISWB_CODIGO = "Private Sub Workbook_Open()\r\n    modCustodia.AlAbrir\r\nEnd Sub\r\n"
+# hoja MOVIMIENTOS: al escribir o pegar un folio muestra al instante los datos de la boleta (columna Documento)
+EVENTO_MOVIMIENTOS = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.FolioCambio Target\r\nEnd Sub\r\n"
 
 
 # ============================================================ utilidades
@@ -236,7 +238,6 @@ def dv(tipo, sqref, error_titulo, error, formula1, operador=None, estilo=None, p
 
 
 LIMITE_FILAS = 6000
-FILA_DATOS_MOV = 6
 
 
 def hoja_movimientos():
@@ -257,9 +258,6 @@ def hoja_movimientos():
         (54.7109375, 3, "Documento (emisor · deudor · monto)", 9),
         (52.7109375, 3, "Frente a la GLOBAL", 9),
         (24.7109375, 3, "Cerrado en", 9),
-        (9.7109375, 3, "pos. CUSTODIA", 9),
-        (9.7109375, 3, "pos. GLOBAL", 9),
-        (9.7109375, 3, "pos. HISTORIAL", 9),
     ]
     n = LIMITE_FILAS
     vals = [
@@ -282,32 +280,6 @@ def hoja_movimientos():
     nota4 = {"A": "DATOS DEL CORREO DE GARANTÍAS (una fila por folio: en las filas siguientes basta el folio, lo demás se repite solo)",
              "G": "RETIRO (solo cuando el documento sale)", "K": "LO COMPLETA LA PLANILLA (no se escribe)"}
     return cols, vals, cf, nota4
-
-
-def formulas_movimientos(n):
-    """Filas 6..n con la columna M (Documento: emisor · deudor · RUT · monto, apenas se escribe el folio) y las auxiliares P:R
-    (posición del folio en CUSTODIA, GLOBAL e HISTORIAL BAJAS). Fórmulas compartidas: el archivo casi no crece."""
-    def pos(hoja):
-        return 'IF($D6="",0,IFERROR(MATCH(--TRIM($D6),%s!$L$6:$L$100000,0),0))' % hoja
-    def dato(hoja, col, p):
-        return "INDEX(%s!$%s$6:$%s$100000,$%s6)" % (hoja, col, col, p)
-    def texto(hoja, p, cola):
-        return (dato(hoja, "D", p) + '&" · "&' + dato(hoja, "G", p) + '&" (RUT "&' + dato(hoja, "E", p) + '&"-"&' + dato(hoja, "F", p) +
-                '&") · $ "&FIXED(' + dato(hoja, "Q", p) + ',0)' + cola)
-    f_doc = ('IF($D6="","",IF($P6>0,' + texto("CUSTODIA", "P", "") + ',IF($Q6>0,' + texto("GLOBAL", "Q", '&" · aún no está en CUSTODIA (datos de la GLOBAL)"') +
-             ',IF($R6>0,' + texto("'HISTORIAL BAJAS'", "R", '&" · ya salió de custodia"') + ',"No está en CUSTODIA, GLOBAL ni historial: revisa el número")))'
-             '&IF($E6<>"","   (antiguo: folio "&$E6&")",""))')
-    grupos = [("M", f_doc), ("P", pos("CUSTODIA")), ("Q", pos("GLOBAL")), ("R", pos("'HISTORIAL BAJAS'"))]
-    filas = []
-    for r in range(FILA_DATOS_MOV, n + 1):
-        celdas = ""
-        for si, (col, f) in enumerate(grupos):
-            if r == FILA_DATOS_MOV:
-                celdas += '<c r="%s%d" s="3"><f t="shared" ref="%s%d:%s%d" si="%d">%s</f></c>' % (col, r, col, r, col, n, si, esc(f))
-            else:
-                celdas += '<c r="%s%d" s="3"><f t="shared" si="%d"/></c>' % (col, r, si)
-        filas.append('<row r="%d" spans="1:18" x14ac:dyDescent="0.25">%s</row>' % (r, celdas))
-    return "".join(filas)
 
 
 # CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para los ingresos de los últimos 45 días
@@ -511,8 +483,7 @@ def main(orig, bas, modelo, salida):
             dibujos += d
             vmls += v
             rl, ct = nueva_ctrlprop(rl, rid, ct)
-        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=4, nota4=nota4_m, cf_xml=cf_m,
-                                                       ocultas=(16, 17, 18), filas_extra=formulas_movimientos(LIMITE_FILAS), ultima_fila=LIMITE_FILAS))
+        put("xl/worksheets/sheet%d.xml" % n, xml_hoja(code, titulo, desc, cols, vals, ctrls, len(cols), x_split=4, nota4=nota4_m, cf_xml=cf_m))
         put("xl/worksheets/_rels/sheet%d.xml.rels" % n, rl)
         put("xl/drawings/drawing%d.xml" % n,
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
@@ -532,7 +503,6 @@ def main(orig, bas, modelo, salida):
 
     # ---------- libro: nombre oculto de la fecha de corte; filtro de HISTORIAL (A5:W6)
     wbx = una_vez(wbx, "'HISTORIAL BAJAS'!$A$5:$V$6", "'HISTORIAL BAJAS'!$A$5:$W$6", "filtro hist")
-    wbx = una_vez(wbx, '<calcPr calcId="124519"/>', '<calcPr calcId="124519" fullCalcOnLoad="1"/>', "calcPr")
     wbx = una_vez(wbx, "</definedNames>", '<definedName name="FechaCorteGlobal" hidden="1">%d</definedName></definedNames>' % CORTE_SERIAL, "nombre corte")
 
     # ---------- textos compartidos
@@ -599,7 +569,7 @@ def main(orig, bas, modelo, salida):
     modulos = [("ThisWorkbook", True, (attrs_doc("ThisWorkbook", BASE_WORKBOOK) + THISWB_CODIGO).encode("cp1252"))]
     for nombre, ruta in ruta_hoja.items():
         code = re.search(r'<sheetPr codeName="([^"]+)"', get(ruta)).group(1)
-        modulos.append((code, True, attrs_doc(code, BASE_SHEET).encode("cp1252")))
+        modulos.append((code, True, (attrs_doc(code, BASE_SHEET) + (EVENTO_MOVIMIENTOS if nombre == "MOVIMIENTOS" else "")).encode("cp1252")))
     modulos.append(("modCustodia", False, open(bas, "rb").read()))
     put("xl/vbaProject.bin", construir_vba(modelo, modulos))
     print("hojas:", {n: re.search(r'<sheetPr codeName="([^"]+)"', get(r)).group(1) for n, r in ruta_hoja.items()})

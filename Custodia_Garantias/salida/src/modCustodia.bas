@@ -101,6 +101,7 @@ Private Const NC_INC As Long = 21
 Private Const NC_BAJ As Long = 22
 Private Const NC_HIST As Long = 23
 Private Const NC_MOV As Long = 15
+Private Const FILA_MAX_MOV As Long = 6000           ' última fila con validaciones en MOVIMIENTOS
 
 ' --- Celdas de indicadores en INICIO
 Private Const K_PERIODO As String = "B7"
@@ -175,6 +176,7 @@ Public Sub AlAbrir()
     On Error Resume Next
     BorrarHojaImpresion                            ' por si una impresión anterior quedó a medias
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
+    Application.EnableEvents = True                ' la hoja MOVIMIENTOS usa un evento para mostrar los datos del folio
     Application.StatusBar = False
     Application.Goto Hoja(H_INICIO).Range("A1"), True
 End Sub
@@ -1497,20 +1499,25 @@ Private Function FilaMovVacia(a As Variant, ByVal r As Long) As Boolean
     FilaMovVacia = True
 End Function
 
-' Escribe en la hoja el resultado de AnalizarBitacora: columnas Estado, Aviso y Frente a la GLOBAL (la columna Documento
-' es una fórmula de la hoja: muestra los datos del folio apenas se escribe), y los datos que la fila heredó de la de
-' arriba (Tipo, fecha y N° de documento).
+' Escribe en la hoja el resultado de AnalizarBitacora: columnas Estado, Aviso, Documento y Frente a la GLOBAL, y los datos
+' que la fila heredó de la de arriba (Tipo, fecha y N° de documento). La columna Documento (emisor · deudor · RUT · monto)
+' solo se arma para las filas abiertas; las cerradas conservan lo que tenían.
 Private Sub EscribirBitacora()
-    Dim wsM As Worksheet, r As Long, fila As Long, a12() As Variant, a4() As Variant
+    Dim wsM As Worksheet, r As Long, fila As Long, k As String
     If mN = 0 Then Exit Sub
     Set wsM = Hoja(H_MOV)
-    ReDim a12(1 To mN, 1 To 2): ReDim a4(1 To mN, 1 To 1)
     For r = 1 To mN
-        a12(r, 1) = mRes(r, 1): a12(r, 2) = mRes(r, 2): a4(r, 1) = mRes(r, 4)
+        If Txt(mA(r, M_CIERRE)) = "" Then
+            k = KeyFolio(mA(r, M_FOLIO))
+            If k = "" Then
+                mRes(r, 3) = Empty
+            Else
+                mRes(r, 3) = DatosDeFolio(k) & IIf(mAnt(r) <> "", "   (antiguo: folio " & mAnt(r) & ")", "")
+            End If
+        End If
     Next r
     Desproteger wsM
-    wsM.Cells(FILA_INI, M_ESTADO).Resize(mN, 2).Value2 = a12
-    wsM.Cells(FILA_INI, M_GLOBAL).Resize(mN, 1).Value2 = a4
+    wsM.Cells(FILA_INI, M_ESTADO).Resize(mN, 4).Value2 = mRes
     For r = 1 To mN
         fila = FILA_INI + r - 1
         If mHer(r, 1) Then wsM.Cells(fila, M_FECHA).Value2 = mA(r, M_FECHA)
@@ -1518,6 +1525,66 @@ Private Sub EscribirBitacora()
         If mHer(r, 3) Then wsM.Cells(fila, M_NDOC).Value2 = mA(r, M_NDOC)
     Next r
     Proteger wsM
+End Sub
+
+' Texto "emisor · deudor (RUT) · monto" de una fila de datos (CUSTODIA, GLOBAL o HISTORIAL BAJAS)
+Private Function TextoDoc(ws As Worksheet, ByVal fila As Long) As String
+    TextoDoc = Left$(Txt(ws.Cells(fila, 4).Value2), 28) & " · " & Left$(Txt(ws.Cells(fila, 7).Value2), 34) & " (RUT " & _
+               Txt(ws.Cells(fila, C_RUT).Value2) & "-" & Txt(ws.Cells(fila, 6).Value2) & ") · $ " & FmtMiles(Num(ws.Cells(fila, C_MONTO).Value2))
+End Function
+
+' Datos de un folio: lo busca en CUSTODIA, en la GLOBAL y en el historial (Application.Match: rápido aun con 20.000 filas)
+Public Function DatosDeFolio(ByVal k As String) As String
+    Dim hojas As Variant, sufijos As Variant, i As Long, v As Variant, ws As Worksheet, n As Long
+    If Not EsFolioNumerico(k) Then
+        DatosDeFolio = "El folio debe ser un número"
+        Exit Function
+    End If
+    hojas = Array(H_CUST, H_GLOBAL, H_HIST)
+    sufijos = Array("", " · aún no está en CUSTODIA (datos de la GLOBAL)", " · ya salió de custodia")
+    For i = 0 To 2
+        Set ws = Hoja(CStr(hojas(i)))
+        n = NumFilas(ws)
+        If n > 0 Then
+            v = Application.Match(CDbl(k), ws.Range(ws.Cells(FILA_INI, C_FOLIO), ws.Cells(FILA_INI + n - 1, C_FOLIO)), 0)
+            If Not IsError(v) Then
+                DatosDeFolio = TextoDoc(ws, CLng(v) + FILA_INI - 1) & sufijos(i)
+                Exit Function
+            End If
+        End If
+    Next i
+    DatosDeFolio = "No está en CUSTODIA, GLOBAL ni historial: revisa el número"
+End Function
+
+' La llama la hoja MOVIMIENTOS (Worksheet_Change) cuando se escribe o pega algo: si son folios (columna D o E),
+' muestra al instante los datos de la boleta en la columna Documento. Si algo falla, no molesta: se completa al revisar.
+Public Sub FolioCambio(ByVal Target As Range)
+    Dim ws As Worksheet, rng As Range, c As Range, r As Long, k As String, kr As String, s As String, hechas As Object
+    On Error GoTo Salida
+    Set ws = Hoja(H_MOV)
+    Set rng = Application.Intersect(Target, ws.Range(ws.Cells(FILA_INI, M_FOLIO), ws.Cells(FILA_MAX_MOV, M_REEMPLAZA)))
+    If rng Is Nothing Then Exit Sub
+    If rng.Count > 2000 Then Exit Sub
+    Application.EnableEvents = False
+    Set hechas = NuevoDic()
+    Desproteger ws
+    For Each c In rng.Cells
+        r = c.Row
+        If Not hechas.Exists(r) Then
+            hechas.Add r, 1
+            If Txt(ws.Cells(r, M_CIERRE).Value2) = "" Then          ' las filas cerradas no se tocan
+                k = KeyFolio(ws.Cells(r, M_FOLIO).Value2)
+                kr = KeyFolio(ws.Cells(r, M_REEMPLAZA).Value2)
+                s = ""
+                If k <> "" Then s = DatosDeFolio(k) & IIf(kr <> "", "   (antiguo: folio " & kr & ")", "")
+                ws.Cells(r, M_DOC).Value2 = s
+            End If
+        End If
+    Next c
+Salida:
+    On Error Resume Next
+    Proteger ws
+    Application.EnableEvents = True
 End Sub
 
 ' Línea de la portada con el estado de la bitácora (se pinta según haya errores, por revisar o esperados)
