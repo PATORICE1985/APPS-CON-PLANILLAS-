@@ -137,7 +137,6 @@ Public gPruebaRespuesta As Long        ' respuesta a preguntas Sí/No (0 = Sí)
 Public gUltimoMensaje As String        ' último mensaje mostrado (para las pruebas)
 Public gUltimoRespaldo As String       ' ruta del último respaldo creado
 Public gPruebaPdf As String            ' si no está vacío, ImprimirPorArquear exporta a este PDF en vez de abrir la vista previa
-Public gPruebaPdf As String            ' si no está vacío, ImprimirPorArquear exporta a este PDF en vez de abrir la vista previa
 
 '==============================================================================
 ' APERTURA DEL LIBRO (la llama ThisWorkbook.Workbook_Open)

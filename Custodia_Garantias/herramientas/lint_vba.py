@@ -6,6 +6,8 @@ errores más comunes antes de importar el módulo:
   2. Identificadores sin declarar (el módulo usa Option Explicit).
   3. Líneas de más de 1.023 caracteres o más de 24 continuaciones ( _).
   4. Caracteres que no existen en Windows-1252 (el .bas se guarda en esa codificación).
+  6. Llamadas a procedimientos del módulo con una cantidad de argumentos que no calza con su firma.
+  5. Nombres declarados dos veces en el módulo o en un procedimiento ("nombre ambiguo" / "declaración duplicada").
 
 Uso:  python3 -I lint_vba.py ruta/modulo.bas [otro.bas ...]
 El archivo puede estar en UTF-8 o en Windows-1252.
@@ -146,11 +148,16 @@ def revisar(ruta):
 
     # 1 y 2: pasada por procedimientos
     globales = set()
+    vistos_globales = {}
     for n, l in logicas:
         s = quitar_cadenas_y_comentarios(l).strip()
         m = re.match(r"(?:Public|Private|Friend)?\s*(?:Static\s+)?(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+([A-Za-z_]\w*)", s, re.I)
         if m:
-            globales.add(m.group(1).lower())
+            nm = m.group(1).lower()
+            if nm in vistos_globales:
+                problemas.append(f"L{n}: nombre duplicado en el módulo: '{m.group(1)}' (ya declarado en L{vistos_globales[nm]}) -> en VBA es 'nombre ambiguo'")
+            vistos_globales.setdefault(nm, n)
+            globales.add(nm)
             continue
         m = re.match(r"(?:Public|Private|Global)\s+(?:Const\s+)?(?!Sub|Function)(.*)", s, re.I)
         if m and not re.match(r"(?:Sub|Function)\b", m.group(1), re.I):
@@ -158,6 +165,9 @@ def revisar(ruta):
                 p = re.sub(r"^\s*Const\s+", "", p, flags=re.I)
                 i = ident_inicial(p)
                 if i:
+                    if i in vistos_globales:
+                        problemas.append(f"L{n}: nombre duplicado en el módulo: '{i}' (ya declarado en L{vistos_globales[i]}) -> en VBA es 'nombre ambiguo'")
+                    vistos_globales.setdefault(i, n)
                     globales.add(i)
 
     procedimientos = set()
@@ -178,12 +188,14 @@ def revisar(ruta):
             proc = (m.group(2), n, m.group(1).split()[0].lower())
             pila = []
             locales = {m.group(2).lower()}
+            dim_locales = set()
             args = m.group(3) or ""
             args = args.strip()[1:-1] if args else ""
             for p in partes_coma(args):
                 i = ident_inicial(p)
                 if i:
                     locales.add(i)
+                    dim_locales.add(i)
             continue
         if re.match(r"End\s+(Sub|Function|Property)\b", s, re.I):
             if pila:
@@ -208,6 +220,9 @@ def revisar(ruta):
                 for p in partes_coma(md.group(1)):
                     i = ident_inicial(p)
                     if i:
+                        if i in dim_locales:
+                            problemas.append(f"L{n}: '{i}' declarada dos veces en '{proc[0]}' (o repite un argumento) -> error de compilación")
+                        dim_locales.add(i)
                         locales.add(i)
                         if i in procedimientos and i != (proc[0].lower() if proc else ""):
                             problemas.append(f"L{n}: la variable '{i}' tapa al procedimiento del mismo nombre (VBA no distingue mayúsculas)")
@@ -267,7 +282,65 @@ def revisar(ruta):
                 problemas.append(f"L{n}: identificador no declarado: '{tok}'  [{proc[0]}]")
     if proc:
         problemas.append(f"Fin de archivo: '{proc[0]}' (L{proc[1]}) sin cerrar")
+    problemas += revisar_llamadas(logicas)
     return sorted(set(problemas), key=lambda x: (int(re.match(r"L(\d+)", x).group(1)) if x.startswith("L") else 10**9, x))
+
+
+def _args_nivel0(txt):
+    """Cuenta argumentos de nivel 0 en una cadena (paréntesis balanceados). Cadena vacía -> 0."""
+    txt = txt.strip()
+    if not txt:
+        return 0
+    n, prof = 1, 0
+    for ch in txt:
+        if ch in "([":
+            prof += 1
+        elif ch in ")]":
+            prof -= 1
+        elif ch == "," and prof == 0:
+            n += 1
+    return n
+
+
+def revisar_llamadas(logicas):
+    """Compara cada llamada a un Sub/Function del módulo con su firma (cantidad de argumentos)."""
+    firmas = {}
+    for n, l in logicas:
+        s = quitar_cadenas_y_comentarios(l).strip()
+        m = re.match(r"(?:Public\s+|Private\s+|Friend\s+)?(?:Static\s+)?(Sub|Function)\s+([A-Za-z_]\w*)\s*(?:\((.*)\))?", s, re.I)
+        if m:
+            ps = [x.strip() for x in partes_coma(m.group(3) or "") if x.strip()]
+            firmas[m.group(2).lower()] = (len(ps), sum(1 for x in ps if not re.match(r"(Optional|ParamArray)\b", x, re.I)),
+                                          any(re.match(r"ParamArray\b", x, re.I) for x in ps), m.group(2))
+    problemas = []
+    for n, l in logicas:
+        s = quitar_cadenas_y_comentarios(l).strip()
+        if not s or re.match(r"(Public\s+|Private\s+|Friend\s+)?(Static\s+)?(Sub|Function)\b|End\s+(Sub|Function)", s, re.I):
+            continue
+        for st in partes_sentencias_simple(s):
+            # llamada como sentencia, sin paréntesis: Nombre arg1, arg2
+            m = re.match(r"(?:Call\s+)?([A-Za-z_]\w*)(?:\s+(.*))?$", st, re.I)
+            if m and m.group(1).lower() in firmas and not re.match(r"\s*(=|\()", st[len(m.group(1)):], re.I):
+                nom = m.group(1).lower()
+                total, req, pa, orig = firmas[nom]
+                na = _args_nivel0(m.group(2) or "")
+                if (na < req) or (not pa and na > total):
+                    problemas.append(f"L{n}: llamada a {orig} con {na} argumento(s); la firma acepta {req}..{total}")
+            # llamadas con paréntesis dentro de expresiones: Nombre(a, b)
+            for nom, (total, req, pa, orig) in firmas.items():
+                for mm in re.finditer(r"(?<![\w.])%s\s*\(" % re.escape(orig), st, re.I):
+                    i, prof, j = mm.end(), 1, mm.end()
+                    while j < len(st) and prof:
+                        prof += (st[j] in "(") - (st[j] in ")")
+                        j += 1
+                    na = _args_nivel0(st[i:j - 1])
+                    if (na < req) or (not pa and na > total):
+                        problemas.append(f"L{n}: llamada a {orig}(...) con {na} argumento(s); la firma acepta {req}..{total}")
+    return problemas
+
+
+def partes_sentencias_simple(s):
+    return partir_sentencias(s)
 
 
 if __name__ == "__main__":
