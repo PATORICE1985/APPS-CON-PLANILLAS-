@@ -864,7 +864,7 @@ Public Sub ImprimirPorArquear()
     Dim a As Variant, datos() As Variant, sel() As Long, cab As Variant, anchos As Variant
     Dim nTot As Long, n As Long, nMarc As Long, r As Long, i As Long, ri As Long, u As Long, j As Long
     Dim periodo As String, etapa As String, msgErr As String, numErr As Long, paginas As Long
-    Dim v As Variant
+    Dim v As Variant, rutaPdf As String
 
     On Error GoTo Fallo
     etapa = "leyendo POR ARQUEAR"
@@ -1019,7 +1019,17 @@ Public Sub ImprimirPorArquear()
         End If
     Else
         etapa = "mostrando la vista previa (¿hay una impresora instalada?)"
+        On Error Resume Next
         wsP.PrintPreview
+        If Err.Number <> 0 Then                       ' sin impresora o con la vista previa bloqueada: se guarda la lista en PDF
+            Err.Clear
+            On Error GoTo Fallo
+            etapa = "guardando la lista en PDF"
+            rutaPdf = RutaPdfArqueo()
+            wsP.ExportAsFixedFormat Type:=xlTypePDF, Filename:=rutaPdf, Quality:=xlQualityStandard, OpenAfterPublish:=True
+            Msj "No pude abrir la vista previa de impresión, así que guardé la lista en PDF (ábrela e imprime desde ahí):" & vbCrLf & vbCrLf & rutaPdf, vbInformation, TIT
+        End If
+        On Error GoTo Fallo
     End If
 
     etapa = "limpiando"
@@ -1051,6 +1061,14 @@ Private Sub BorrarHojaImpresion()
         Application.DisplayAlerts = True
     End If
 End Sub
+
+' Ruta del PDF de la lista de arqueo (carpeta Documentos del usuario; si no existe, la temporal)
+Private Function RutaPdfArqueo() As String
+    Dim carpeta As String
+    carpeta = Environ$("USERPROFILE") & "\Documents"
+    If Dir(carpeta, vbDirectory) = "" Then carpeta = Environ$("TEMP")
+    RutaPdfArqueo = carpeta & "\Lista de arqueo POR ARQUEAR " & Format(Now, "yyyy-mm-dd hhnn") & ".pdf"
+End Function
 
 ' Texto para encabezado/pie de página: el "&" es un carácter especial y se duplica
 Private Function EscHF(ByVal s As String) As String
