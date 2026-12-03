@@ -2,7 +2,7 @@ Attribute VB_Name = "modCustodia"
 Option Explicit
 '==============================================================================
 ' CONTROL DE CUSTODIA DE GARANTÍAS · Tesorería SERVIU Metropolitano
-' Versión 6.0
+' Versión 6.1
 '------------------------------------------------------------------------------
 ' DÍA A DÍA (v6.0): REGISTRAR (llegó un correo de Garantías: ingreso, devolución, cobro, prórroga, reingreso, otros) mueve de inmediato lo que
 '   SALE de custodia (DEVOLUCIÓN -> hoja PARA DEVOLUCIÓN; COBRO / OTROS -> HISTORIAL BAJAS) y deja para CERRAR MES lo que ENTRA.
@@ -34,7 +34,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.0"
+Public Const VERSION_MACRO As String = "6.1"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -110,7 +110,6 @@ Private Const C_PD_TIPO As Long = 22
 Private Const C_PD_FECHA As Long = 23
 Private Const C_PD_OBS As Long = 24
 Private Const V_CALIDAD As String = "H6"           ' ENTREGAR: en calidad de (titular / representante / apoderado)
-Private Const K_RUT As String = "H4"               ' INICIO: RUT (o folio) del cliente que viene a retirar (celda amarilla de la barra superior)
 Private Const INF_HOY As Long = 7                   ' INFORMES: primera fila de cada tabla
 Private Const INF_PROD As Long = 17
 Private Const INF_VENC As Long = 29
@@ -126,12 +125,12 @@ Private Const MOV_CNT As Long = 6                   '              fila de los c
 Private Const MOV_LINEA As String = "A7"            '              línea de estado y mensajes
 Private Const FILA_MAX_MOV As Long = 6000           '              última fila con validaciones
 Private Const TXT_NOEXISTE As String = "No está en CUSTODIA, GLOBAL ni historial: revisa el número"
-Private Const K_SIG As String = "B9"                ' INICIO: SIGUIENTE PASO
-Private Const K_PASO1 As String = "B14"             '         estado del paso 1 (bajo su botón)
-Private Const K_PASO2 As String = "B16"
-Private Const K_PASO3 As String = "B18"
-Private Const K_PASO4 As String = "B20"
-Private Const K_PASO5 As String = "B22"
+Private Const K_SIG As String = "B10"                ' INICIO: SIGUIENTE PASO
+Private Const K_PASO1 As String = "H25"             '         estado del paso 1 (bajo su botón)
+Private Const K_PASO2 As String = "H28"
+Private Const K_PASO3 As String = "H31"
+Private Const K_PASO4 As String = "H34"
+Private Const K_PASO5 As String = "H37"
 Private Const H_VENT As String = "ENTREGAR"
 Private Const H_REG As String = "REGISTRAR"
 Private Const R_TIPO As String = "B5"               ' REGISTRAR: tipo de correo
@@ -150,21 +149,25 @@ Private Const V_INI As Long = 9                     '           primera fila de 
 Private Const V_MAX As Long = 308                   '           última fila de la lista
 
 ' --- Celdas de indicadores en INICIO
-Private Const K_PERIODO As String = "B7"
-Private Const K_PERIODO_SUB As String = "B8"
-Private Const K_GLOBAL As String = "E7"
-Private Const K_GLOBAL_SUB As String = "E8"
-Private Const K_CUST As String = "H7"
-Private Const K_CUST_SUB As String = "H8"
-Private Const K_ARQ As String = "K7"
-Private Const K_ARQ_SUB As String = "K8"
-Private Const K_INC As String = "N7"
-Private Const K_INC_SUB As String = "N8"
-Private Const K_BAJ As String = "Q7"
-Private Const K_BAJ_SUB As String = "Q8"
-Private Const K_CUADRA As String = "B10"
-Private Const K_CUADRA_OK As String = "Q10"
-Private Const K_MOV As String = "H11"             ' línea de estado de la bitácora (portada)
+Private Const K_PERIODO As String = "Q2"
+Private Const K_PERIODO_SUB As String = "Q3"
+Private Const K_GLOBAL As String = "B6"
+Private Const K_GLOBAL_SUB As String = "B7"
+Private Const K_CUST As String = "E6"
+Private Const K_CUST_SUB As String = "E7"
+Private Const K_PDEV As String = "H6"
+Private Const K_PDEV_SUB As String = "H7"
+Private Const K_SAL As String = "K6"
+Private Const K_SAL_SUB As String = "K7"
+Private Const K_ARQ As String = "N6"
+Private Const K_ARQ_SUB As String = "N7"
+Private Const K_INC As String = "Q6"
+Private Const K_INC_SUB As String = "Q7"
+Private Const K_BAJ As String = "T6"
+Private Const K_BAJ_SUB As String = "T7"
+Private Const K_CUADRA As String = "B9"
+Private Const K_CUADRA_OK As String = "T9"
+Private Const K_MOV As String = "B17"             ' línea de estado de la bitácora (portada)
 
 ' --- Otras constantes
 Private Const NOMBRE_CORTE As String = "FechaCorteGlobal"   ' nombre oculto del libro con la fecha de corte
@@ -419,7 +422,7 @@ Public Sub CargarGlobal()
     GuardarFechaCorte corte
     Desproteger Hoja(H_INICIO)
     Hoja(H_INICIO).Range(K_PERIODO).Value = periodo
-    Hoja(H_INICIO).Range(K_PERIODO_SUB).Value = "Corte " & Format(corte, "dd-mm-yyyy") & " · cargada " & Format(Now, "dd-mm-yyyy hh:nn")
+    Hoja(H_INICIO).Range(K_PERIODO_SUB).Value = "Corte " & Format(corte, "dd-mm-yyyy")
     Proteger Hoja(H_INICIO)
 
     ' --- Cruces
@@ -1668,8 +1671,15 @@ Private Sub ActualizarLineaMov()
     Desproteger wsI
     With wsI.Range(K_MOV)
         .Value = s
-        .MergeArea.Interior.Color = rf
-        .MergeArea.Font.Color = rt
+        If mNAb = 0 Then
+            .MergeArea.Interior.Color = RGB(241, 245, 249): .MergeArea.Font.Color = RGB(51, 65, 85)
+        ElseIf mNErr > 0 Or mMovRev > 0 Then
+            .MergeArea.Interior.Color = RGB(254, 226, 226): .MergeArea.Font.Color = RGB(153, 27, 27)
+        ElseIf mMovEsp > 0 Then
+            .MergeArea.Interior.Color = RGB(254, 243, 199): .MergeArea.Font.Color = RGB(146, 64, 14)
+        Else
+            .MergeArea.Interior.Color = RGB(220, 252, 231): .MergeArea.Font.Color = RGB(22, 101, 52)
+        End If
     End With
     Proteger wsI
     Desproteger wsV                                      ' contadores y línea de estado de la bitácora
@@ -2465,6 +2475,7 @@ Public Sub RegistrarLote()
     Dim ws As Worksheet, wsM As Worksheet, nOk As Long, nAv As Long, nEr As Long, n As Long, i As Long, j As Long, q As Long, idx As Long, fila0 As Long
     Dim blk() As Variant, salida() As Variant, hayErr As Boolean, errTxt As String, resumen As String, ndocTxt As String
     Dim etapa As String, msgErr As String, numErr As Long
+    Dim nIm1 As Long, nIm2 As Long, nIm3 As Long, nIm4 As Long, rutaResp As String
 
     On Error GoTo Fallo
     If Not RevisarHoja(nOk, nAv, nEr, etapa) Then Exit Sub
@@ -2478,11 +2489,15 @@ Public Sub RegistrarLote()
     If Msj("Se registrarán " & n & " fila(s):" & vbCrLf & vbCrLf & "   " & TipoTxt(rTipo) & IIf(ndocTxt <> "", " · N° " & ndocTxt, "") & " · fecha " & Format(rFecha, "dd-mm-yyyy") & vbCrLf & _
            IIf(nAv > 0, vbCrLf & "   " & nAv & " con aviso (revisa la columna Resultado).", "") & _
            IIf(nEr > 0, vbCrLf & "   " & nEr & " con error NO se registran: quedan en la hoja con su motivo.", "") & vbCrLf & vbCrLf & _
-           "CUSTODIA no cambia hasta CERRAR MES. ¿Confirmas?", vbQuestion + vbYesNo, "Registrar correo") = vbNo Then
+           IIf(rTipo = "INGRESO", "Los ingresos entran a CUSTODIA al CERRAR MES. ¿Confirmas?", "Lo que sale de CUSTODIA se aplica ahora (antes se guarda un respaldo); lo que entra queda para CERRAR MES. ¿Confirmas?"), vbQuestion + vbYesNo, "Registrar correo") = vbNo Then
         MensajeReg "No se registró nada. Revisa la hoja y vuelve a presionar REGISTRAR LOS OK.", 0
         Exit Sub
     End If
 
+    If rTipo <> "INGRESO" Then
+        etapa = "guardando el respaldo"
+        If Not Respaldo("antes_registro", rutaResp) Then Exit Sub
+    End If
     etapa = "agregando a la bitácora"
     fila0 = UltimaFilaDatos(wsM, M_OBS, MOV_INI) + 1
     If fila0 + n - 1 > FILA_MAX_MOV Then Err.Raise vbObjectError + 6, , "La bitácora llegó a su límite de filas (" & (FILA_MAX_MOV - MOV_INI + 1) & "). Cierra el mes para liberar espacio."
@@ -2519,9 +2534,13 @@ Public Sub RegistrarLote()
         MensajeReg "NO se registró nada: " & errTxt, 2
         Exit Sub
     End If
+    If rTipo <> "INGRESO" Then
+        etapa = "aplicando a CUSTODIA lo que sale"
+        AplicarInmediatas nIm1, nIm2, nIm3, nIm4
+        AnalizarBitacora
+    End If
     etapa = "mostrando el resultado"
-    EscribirBitacora
-    ActualizarLineaMov
+    ActualizarIndicadores                                   ' cifras de la portada, estado de la bitácora y de los pasos
 
     ' La hoja queda solo con las filas que no se pudieron registrar (con su motivo); si no hubo ninguna, queda limpia para el próximo correo
     Application.EnableEvents = False
@@ -2549,6 +2568,7 @@ Public Sub RegistrarLote()
     Application.EnableEvents = True
     If nEr = 0 Then PonerTexto ws, R_AYUDA, HintTipo(""), 0
     MensajeReg "Listo: se registraron " & n & " fila(s) (" & TipoTxt(rTipo) & IIf(ndocTxt <> "", " N° " & ndocTxt, "") & ")." & _
+        IIf(nIm1 + nIm2 + nIm3 + nIm4 > 0, "   Ya salieron de CUSTODIA: " & nIm1 & " a PARA DEVOLUCIÓN · " & (nIm2 + nIm3) & " al HISTORIAL BAJAS" & IIf(nIm4 > 0, " · " & nIm4 & " volvieron a CUSTODIA", "") & ".", "") & _
         IIf(nEr > 0, "   " & nEr & " quedaron en la hoja con su motivo: corrígelas y vuelve a presionar REGISTRAR LOS OK.", "   Siguiente correo: elige el Tipo."), IIf(nEr > 0, 2, 1)
     Foco ws, IIf(nEr > 0, "A" & R_INI, R_TIPO)
     Exit Sub
@@ -2559,6 +2579,7 @@ Fallo:
     Application.EnableEvents = True
     ProtegerTodas
     Msj "No se pudo registrar el correo." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
+        IIf(rutaResp <> "", "Respaldo previo al registro:" & vbCrLf & rutaResp & vbCrLf & vbCrLf, "") & _
         "Revisa la bitácora (hoja MOVIMIENTOS): si quedó una fila a medias, anúlala con ANULAR FILA.", vbCritical, "Error · v" & VERSION_MACRO
 End Sub
 
@@ -2699,15 +2720,18 @@ End Sub
 '==============================================================================
 Private Sub PonerPaso(wsI As Worksheet, ByVal celda As String, ByVal texto As String, ByVal nivel As Long)
     With wsI.Range(celda)
-        .Value = texto
         Select Case nivel
             Case 1
-                .Font.Color = RGB(55, 86, 35)             ' listo
+                .Value = ChrW(10003) & "  " & texto         ' listo
+                .Font.Color = RGB(21, 128, 61)
             Case 2
-                .Font.Color = RGB(156, 87, 0)             ' pendiente
+                .Value = ChrW(9679) & "  " & texto          ' pendiente
+                .Font.Color = RGB(180, 83, 9)
             Case Else
-                .Font.Color = RGB(128, 128, 128)          ' en espera
+                .Value = ChrW(9675) & "  " & texto          ' en espera
+                .Font.Color = RGB(100, 116, 139)
         End Select
+        .Font.Bold = True
     End With
 End Sub
 
@@ -2782,11 +2806,11 @@ Private Sub ActualizarPasos(ByVal nG As Long, ByVal nA As Long, ByVal nMarcA As 
         .Value = sig
         .MergeArea.Font.Bold = True
         If nivelSig = 1 Then
-            .MergeArea.Interior.Color = RGB(226, 239, 218)
-            .MergeArea.Font.Color = RGB(55, 86, 35)
+            .MergeArea.Interior.Color = RGB(220, 252, 231)
+            .MergeArea.Font.Color = RGB(22, 101, 52)
         Else
-            .MergeArea.Interior.Color = RGB(255, 242, 204)
-            .MergeArea.Font.Color = RGB(156, 87, 0)
+            .MergeArea.Interior.Color = RGB(254, 243, 199)
+            .MergeArea.Font.Color = RGB(146, 64, 14)
         End If
     End With
     Proteger wsI
@@ -3495,42 +3519,6 @@ Fallo:
 End Sub
 
 '==============================================================================
-' INICIO: escribir el RUT del cliente y llegar directo a la lista para entregar
-'==============================================================================
-Public Sub InicioCambio(ByVal Target As Range)
-    Dim wsI As Worksheet, wsE As Worksheet, v As String
-    On Error GoTo Salida
-    Set wsI = Hoja(H_INICIO)
-    If Application.Intersect(Target, wsI.Range(K_RUT)) Is Nothing Then GoTo Salida
-    v = Txt(wsI.Range(K_RUT).Value2)
-    If v = "" Then GoTo Salida
-    Application.EnableEvents = False
-    Set wsE = Hoja(H_VENT)
-    Desproteger wsE
-    wsE.Range(V_BUSCA).Value2 = TextoSeguro(v)
-    Proteger wsE
-    Desproteger wsI
-    wsI.Range(K_RUT).ClearContents
-    Proteger wsI
-    Application.Goto wsE.Range("A1"), True
-    ListarEntrega 1
-Salida:
-    On Error Resume Next
-    Application.EnableEvents = True
-End Sub
-
-' Botón «BUSCAR» de INICIO por si el evento de Excel no responde: toma el RUT escrito en INICIO
-Public Sub EntregarDesdeInicio()
-    Dim v As String
-    v = Txt(Hoja(H_INICIO).Range(K_RUT).Value2)
-    If v = "" Then
-        Msj "Escribe primero el RUT (o el folio) del cliente en la celda amarilla de INICIO.", vbInformation, TIT
-        Exit Sub
-    End If
-    InicioCambio Hoja(H_INICIO).Range(K_RUT)
-End Sub
-
-'==============================================================================
 ' INFORMES: la hoja se llena con una macro (sin fórmulas). Histórico mensual: se guarda una fila al CERRAR MES.
 '==============================================================================
 Private Function NombreProducto(ByVal t As Long) As String
@@ -3636,8 +3624,9 @@ Public Sub ActualizarInformes()
     For r = 1 To nP
         mon = Num(p(r, C_MONTO))
         mP = mP + mon
-        k = Txt(p(r, C_RUT)) & "-" & Txt(p(r, 6)) & " · " & Txt(p(r, 7))
-        SumarDic dRut, k, mon
+        k = Txt(p(r, C_RUT)) & "-" & Txt(p(r, 6))                       ' agrupa por RUT; el nombre es el primero que aparece
+        If Not dRutDeu.Exists(k) Then dRutDeu.Add k, Txt(p(r, 7))
+        SumarDic dRut, k & " · " & CStr(dRutDeu(k)), mon
     Next r
     etapa = "contando el HISTORIAL BAJAS"
     For r = 1 To nH
@@ -4113,6 +4102,7 @@ Private Sub ActualizarIndicadores()
     Dim mG As Double, mC As Double, nMarcA As Long, nVig As Long, nRes As Long, nMarcB As Long
     Dim dC As Object, dA As Object, dV As Object, dH As Object
     Dim enC As Long, enA As Long, enI As Long, enIenA As Long, enH As Long, sinC As Long, enB As Long, enP As Long, dP As Object
+    Dim nPd As Long, mPd As Double, dRutP As Object, pv As Variant, pq As Variant
 
     Set dC = NuevoDic(): Set dA = NuevoDic(): Set dV = NuevoDic()
     Set dH = DicFolios(Hoja(H_HIST)): Set dP = DicFolios(Hoja(H_PDEV))
@@ -4127,6 +4117,20 @@ Private Sub ActualizarIndicadores()
             k = KeyFolio(v(r, 1))
             If k <> "" Then
                 If Not dC.Exists(k) Then dC.Add k, 1
+            End If
+        Next r
+    End If
+
+    Set ws = Hoja(H_PDEV): nPd = NumFilas(ws)                          ' PARA DEVOLUCIÓN: boletas, monto y RUT distintos
+    Set dRutP = NuevoDic()
+    If nPd > 0 Then
+        pv = LeerColumna(ws, C_MONTO, FILA_INI, FILA_INI + nPd - 1)
+        pq = LeerColumna(ws, C_RUT, FILA_INI, FILA_INI + nPd - 1)
+        For r = 1 To nPd
+            mPd = mPd + Num(pv(r, 1))
+            k = Txt(pq(r, 1))
+            If k <> "" Then
+                If Not dRutP.Exists(k) Then dRutP.Add k, 1
             End If
         Next r
     End If
@@ -4203,6 +4207,10 @@ Private Sub ActualizarIndicadores()
         .Range(K_GLOBAL_SUB).Value = "$ " & FmtMiles(mG)
         .Range(K_CUST).Value = nC
         .Range(K_CUST_SUB).Value = "$ " & FmtMiles(mC)
+        .Range(K_PDEV).Value = nPd
+        .Range(K_PDEV_SUB).Value = "$ " & FmtMiles(mPd) & " · " & dRutP.Count & " RUT"
+        .Range(K_SAL).Value = enH
+        .Range(K_SAL_SUB).Value = "aún figuran en la GLOBAL"
         .Range(K_ARQ).Value = nA - nMarcA
         .Range(K_ARQ_SUB).Value = nMarcA & " marcados sin consolidar"
         .Range(K_INC).Value = nVig
@@ -4216,13 +4224,13 @@ Private Sub ActualizarIndicadores()
             IIf(enH > 0, "   (+ " & enH & " salidas registradas)", "") & _
             IIf(sinC > 0, "   (" & sinC & " sin clasificar)", "")
         If sinC = 0 Then
-            .Range(K_CUADRA_OK).Value = "CUADRA"
-            .Range(K_CUADRA_OK).MergeArea.Interior.Color = RGB(226, 239, 218)
-            .Range(K_CUADRA_OK).MergeArea.Font.Color = RGB(55, 86, 35)
+            .Range(K_CUADRA_OK).Value = ChrW(10003) & "  CUADRA"
+            .Range(K_CUADRA_OK).MergeArea.Interior.Color = RGB(22, 163, 74)
+            .Range(K_CUADRA_OK).MergeArea.Font.Color = RGB(255, 255, 255)
         Else
-            .Range(K_CUADRA_OK).Value = "REVISAR"
-            .Range(K_CUADRA_OK).MergeArea.Interior.Color = RGB(252, 228, 228)
-            .Range(K_CUADRA_OK).MergeArea.Font.Color = RGB(156, 0, 6)
+            .Range(K_CUADRA_OK).Value = ChrW(9888) & "  REVISAR"
+            .Range(K_CUADRA_OK).MergeArea.Interior.Color = RGB(220, 38, 38)
+            .Range(K_CUADRA_OK).MergeArea.Font.Color = RGB(255, 255, 255)
         End If
     End With
     Proteger wsI

@@ -1,7 +1,7 @@
-"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 6.0).
+"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 6.1).
 
 Toma la planilla original (.xlsx) y le agrega: el proyecto VBA (construido según MS-OVBA a partir de un modelo real
-creado por Excel), las hojas REGISTRAR, ENTREGAR, PARA DEVOLUCIÓN, MOVIMIENTOS (bitácora) e INFORMES, la barra de RUT y los botones de INICIO,
+creado por Excel), las hojas REGISTRAR, ENTREGAR, PARA DEVOLUCIÓN, MOVIMIENTOS (bitácora) e INFORMES, la portada INICIO rediseñada (inicio_diseno.py: tarjetas, DÍA A DÍA y ARQUEO separados, botones como formas),
 los colores de vencimiento en CUSTODIA, el motivo PRÓRROGA y los demás cambios aprobados.
 Opcional (5.º argumento): JSON de la carga inicial; mueve de CUSTODIA a PARA DEVOLUCIÓN y a HISTORIAL BAJAS las boletas que ya salieron de las cajas
 (ver carga_inicial.py; ese JSON contiene datos institucionales y no se sube al repositorio).
@@ -26,7 +26,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "6.0"
+VERSION = "6.1"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -38,8 +38,6 @@ THISWB_CODIGO = "Private Sub Workbook_Open()\r\n    modCustodia.AlAbrir\r\nEnd S
 EVENTO_REGISTRAR = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.RegistroCambio Target\r\nEnd Sub\r\n"
 # hoja ENTREGAR: al escribir en la caja de búsqueda lista las boletas sin presionar BUSCAR
 EVENTO_ENTREGAR = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.EntregaCambio Target\r\nEnd Sub\r\n"
-# hoja INICIO: al escribir el RUT (o folio) del cliente arriba se abre ENTREGAR con sus boletas PARA DEVOLUCIÓN
-EVENTO_INICIO = "Private Sub Worksheet_Change(ByVal Target As Range)\r\n    modCustodia.InicioCambio Target\r\nEnd Sub\r\n"
 
 
 # ============================================================ utilidades
@@ -606,13 +604,14 @@ def main(orig, bas, modelo, salida, carga=None):
         rl = get(rels_de(ruta))
         return dict((t, d) for _, t, d in re.findall(r'<Relationship Id="(rId\d+)" Type="[^"]*/(drawing|vmlDrawing)" Target="\.\./drawings/([^"]+)"', rl))
 
-    ctrl_n = [24]          # siguiente número de ctrlProp (1..23 ya existen)
+    ctrl_n = [24]          # siguiente número de ctrlProp (1..23 existían; 1..9 eran de INICIO y la v6.1 los retira)
+    PLANTILLA_CTRLPROP = P["xl/ctrlProps/ctrlProp1.xml"]
 
     def nueva_ctrlprop(rels_txt, rid, ct_txt):
         n = ctrl_n[0]
         ctrl_n[0] += 1
         nom = "xl/ctrlProps/ctrlProp%d.xml" % n
-        put(nom, P["xl/ctrlProps/ctrlProp1.xml"])
+        put(nom, PLANTILLA_CTRLPROP)
         rels_txt = una_vez(rels_txt, "</Relationships>",
                            '<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/ctrlProp" Target="../ctrlProps/ctrlProp%d.xml"/></Relationships>' % (rid, n),
                            "rel ctrlProp")
@@ -656,14 +655,8 @@ def main(orig, bas, modelo, salida, carga=None):
          ">QUÉ HACER AQUÍ:  1) Confirma por qué salió cada boleta (Contabilidad ya no la informa y la bitácora no la explica)  ·  2) Elige el motivo en la columna ACCIÓN: COBRO, DEVOLUCIÓN, PRÓRROGA, CANJE, REFOLIADO u OTRO (OTRO y CANJE piden Observación)  ·  3) Presiona PROCESAR BAJAS, solo con las que ya confirmaste.<", "bajas A2"),
         (">Documentos que salieron de CUSTODIA (devueltos o hechos efectivos), con fecha y período de la baja.<",
          ">Documentos que salieron de CUSTODIA, con fecha, período, motivo y observación (quién retiró, N° de documento) de la baja.<", "hist A2"),
-        (">Documentos que están en CUSTODIA pero Contabilidad ya no informa (devueltos o hechos efectivos). Marca DAR DE BAJA y presiona PROCESAR BAJAS dentro de la hoja.<",
-         ">Documentos que están en CUSTODIA, Contabilidad ya no informa y la bitácora no explica. Elige el motivo en ACCIÓN y presiona PROCESAR BAJAS dentro de la hoja.<", "inicio H19"),
         (">Folios de la GLOBAL que no se encontraron en el arqueo. Cada mes vuelven a POR ARQUEAR marcados como INCIDENCIA PREVIA.<",
          ">Aquí no se escribe: se llena sola en CONSOLIDAR ARQUEO (NO ENCONTRADO). Cada mes vuelven a POR ARQUEAR como INCIDENCIA PREVIA y quedan RESUELTA cuando la boleta llega (ingreso en la bitácora o ENCONTRADO).<", "incid A2"),
-        (">Las hojas están protegidas: todo se opera con los botones. Antes de consolidar o dar de baja se guarda un respaldo en la carpeta \"Respaldos\", junto a este archivo.<",
-         ">COLORES: AMARILLO = lo escribes tú · AZUL o BLANCO = lo llena la planilla · VERDE = OK · ROJO = error o revisar · ÁMBAR = pendiente · Hojas protegidas: todo con botones, con respaldo automático<", "inicio footer"),
-        (">Versión 1.0 · diciembre 2026 · Tesorería SERVIU RM<", ">Versión %s · diciembre 2026 · Tesorería SERVIU RM<" % VERSION, "inicio B25"),
-        (">FLUJO MENSUAL — sigue los pasos en orden<", ">FIN DE MES — sigue los pasos en orden (el día a día se registra arriba: REGISTRAR y ENTREGAR)<", "inicio B12"),
         (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
          ">Boletas que están HOY en las cajas fuertes. Entran con CERRAR MES o CONSOLIDAR ARQUEO y salen al registrar un correo de devolución o cobro en REGISTRAR (pasan a PARA DEVOLUCIÓN o al HISTORIAL BAJAS). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",
@@ -709,11 +702,18 @@ def main(orig, bas, modelo, salida, carga=None):
     ultima_cust = int(re.search(r'<dimension ref="A1:T(\d+)"/>', c3).group(1))
     ultima_hist = int(re.search(r'<dimension ref="A1:W(\d+)"/>', h).group(1))
 
-    # cifras de INFORMES (las mismas que calcula la macro) y valores de la portada
+    # cifras de INFORMES (las mismas que calcula la macro) y valores de la portada (se leen de la INICIO original, que la v6.1 reemplaza por una hoja nueva)
     s1 = get(ruta_hoja["INICIO"])
-    n_incid = int(re.search(r'<c r="N7"[^>]*><v>(\d+)</v>', s1).group(1))
-    n_global = int(re.search(r'<c r="E7"[^>]*><v>(\d+)</v>', s1).group(1))
-    periodo_global = textos[int(re.search(r'<c r="B7"[^>]*t="s"[^>]*><v>(\d+)</v>', s1).group(1))]
+
+    def texto_de(ref):
+        return textos[int(re.search(r'<c r="%s"[^>]*t="s"[^>]*><v>(\d+)</v>' % ref, s1).group(1))]
+
+    def numero_de(ref):
+        return int(re.search(r'<c r="%s"[^>]*><v>(\d+)</v>' % ref, s1).group(1))
+    n_incid, n_global = numero_de("N7"), numero_de("E7")
+    periodo_global, base_sub, m_global_txt = texto_de("B7"), texto_de("B8"), texto_de("E8")
+    n_cust0, m_cust0 = numero_de("H7"), texto_de("H8")
+    arq_sub0, inc_sub0, baj_sub0 = texto_de("K8"), texto_de("N8"), texto_de("Q8")
     cust = ci.filas_de(c3[c3.index("<sheetData>"):], textos)
     pdev = ci.filas_de(pdev_xml, textos)
     hist = ci.filas_de(h[h.index("<sheetData>"):], textos)
@@ -721,81 +721,45 @@ def main(orig, bas, modelo, salida, carga=None):
                             "Cifras de la carga inicial · corte de la GLOBAL: %s · presiona ACTUALIZAR INFORMES para recalcular con los datos de hoy." % ci.fecha_txt(CORTE_SERIAL))
     print("cifras:", {k: cif[k] for k in ("nC", "mC", "nP", "mP", "prod_otros")}, "venc:", cif["venc"], "mot:", cif["mot"])
     if info:
-        ss = una_vez(ss, ">$ 3.362.467.198.362<", ">$ %s<" % ci.miles(cif["mC"]), "inicio H8")
-        ss = una_vez(ss, ">Cuadratura GLOBAL:  20.258  =  20.214 en CUSTODIA  +  0 por arquear  +  44 incidencias<",
-                     ">Cuadratura GLOBAL:  %s  =  %s en CUSTODIA  +  %s para devolución  +  0 por arquear  +  %d incidencias   (+ %d salidas registradas)<"
-                     % (ci.miles(n_global), ci.miles(cif["nC"]), ci.miles(cif["nP"]), n_incid, info["hist"]), "inicio B10")
-        s1, n = re.subn(r'(<c r="H7"[^>]*><v>)\d+(</v>)', r"\g<1>%d\g<2>" % cif["nC"], s1)
-        assert n == 1, "H7 de INICIO"
         assert cif["nC"] + cif["nP"] + info["hist"] + 0 + n_incid == n_global, "no cuadra con la GLOBAL de octubre"
 
-    # ---------- INICIO: barra de RUT (fila 4), bloque DÍA A DÍA (fila 11), paso 5 CERRAR MES (fila 21) y fila 25; las filas 21..25 bajan 2 filas
-    w1 = [px(w) for w in (2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375,
-                           13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625, 2.7109375, 13.28515625, 13.28515625)]
-    ti = objetivos(ruta_hoja["INICIO"])
-    for viejo_f in (25, 24, 23, 22, 21):                          # de abajo hacia arriba para no pisar filas
-        s1 = re.sub(r'<row r="%d"' % viejo_f, '<row r="%d"' % (viejo_f + 2), s1)
-        s1 = re.sub(r'(<c r="[A-Z]+)%d"' % viejo_f, r'\g<1>%d"' % (viejo_f + 2), s1)
-    s1 = una_vez(s1, '<dimension ref="B2:R25"/>', '<dimension ref="B2:R27"/>', "dim inicio")
-    desc11 = ("Día a día: REGISTRAR cuando llega un correo de Garantías · ENTREGAR cuando viene un cliente (o escribe su RUT arriba) · BITÁCORA para ver lo registrado. "
-              "Las salidas se aplican al registrar; los ingresos entran con CERRAR MES (paso 5).")
-    desc21 = ("Aplica a CUSTODIA los ingresos, reingresos y prórrogas nuevas registrados en el mes (sus datos vienen de la GLOBAL), resuelve las incidencias que "
-              "llegaron, archiva las filas de la bitácora y guarda la fotografía del mes en INFORMES. Las salidas ya se aplicaron al registrarlas. Antes se guarda un respaldo.")
-
-    def fila_paso(n, texto):
-        return ('<row r="%d" spans="2:18" ht="44.1" customHeight="1" x14ac:dyDescent="0.25">' % n + celda_txt("H%d" % n, 18, texto) +
-                "".join('<c r="%s%d" s="18"/>' % (letra(i), n) for i in range(9, 19)) + "</row>")
-
-    def fila_estado(n, texto, estilo=2, ht=None):
-        ht_attr = ' ht="%s" customHeight="1"' % ht if ht else ""
-        return ('<row r="%d" spans="2:18"%s x14ac:dyDescent="0.25">' % (n, ht_attr) + celda_txt("B%d" % n, estilo, texto) +
-                "".join('<c r="%s%d" s="%d"/>' % (letra(i), n, estilo) for i in range(3, 19)) + "</row>")
-    txt_est = "Se actualiza solo: aquí verás si este paso está LISTO o PENDIENTE."
-    txt_sig = "SIGUIENTE PASO:  se actualiza solo según lo que hagas. Registra los correos en REGISTRAR y, cuando llegue la GLOBAL de Contabilidad, presiona «1 · CARGAR GLOBAL DEL MES»."
-    fila4 = ('<row r="4" spans="2:18" ht="30" customHeight="1" x14ac:dyDescent="0.25">' +
-             celda_txt("B4", 11, "¿VIENE UN CLIENTE A RETIRAR?   Escribe su RUT (o un folio) →") +
-             "".join('<c r="%s4" s="11"/>' % c for c in "CDEF") + '<c r="H4" s="24"/><c r="I4" s="24"/></row>')
-    fila5 = '<row r="5" spans="2:18" ht="8" customHeight="1" x14ac:dyDescent="0.25"/>'
-    fila25 = '<row r="25" spans="2:18" ht="39.95" customHeight="1" x14ac:dyDescent="0.25"/>'
-    s1 = una_vez(s1, '<row r="6" ', fila4 + fila5 + '<row r="6" ', "filas 4 y 5")
-    s1 = una_vez(s1, '<row r="10" ', fila_estado(9, txt_sig, 15, "26") + '<row r="10" ', "fila 9")
-    s1 = una_vez(s1, '<row r="12" ', fila_paso(11, desc11) + '<row r="12" ', "fila 11")
-    s1 = una_vez(s1, '<row r="15" ', fila_estado(14, txt_est) + '<row r="15" ', "fila 14")
-    s1 = una_vez(s1, '<row r="17" ', fila_estado(16, txt_est) + '<row r="17" ', "fila 16")
-    s1 = una_vez(s1, '<row r="19" ', fila_estado(18, txt_est) + '<row r="19" ', "fila 18")
-    s1 = una_vez(s1, '<row r="23" ', fila_estado(20, txt_est) + fila_paso(21, desc21) + fila_estado(22, txt_est) + '<row r="23" ', "fila 21")
-    s1 = una_vez(s1, '<row r="26" ', fila25 + '<row r="26" ', "fila 25")
-    for viejo_m, nuevo_m in (("B21:R21", "B23:R23"), ("B24:R24", "B26:R26"), ("B25:R25", "B27:R27")):
-        s1 = una_vez(s1, '<mergeCell ref="%s"/>' % viejo_m, '<mergeCell ref="%s"/>' % nuevo_m, "merge " + viejo_m)
-    s1 = una_vez(s1, '<mergeCells count="28">', '<mergeCells count="38"><mergeCell ref="H11:R11"/><mergeCell ref="H21:R21"/><mergeCell ref="B4:F4"/><mergeCell ref="H4:I4"/>' +
-                 "".join('<mergeCell ref="B%d:R%d"/>' % (f, f) for f in (9, 14, 16, 18, 20, 22)), "merges inicio")
-    s1 = una_vez(s1, '<pageMargins left="0.7"',
-                 '<dataValidations count="1"><dataValidation allowBlank="1" showInputMessage="1" promptTitle="Cliente que viene a retirar" '
-                 'prompt="Escribe su RUT (por ejemplo 76.000.000-0), un folio o el N° de devolución y presiona Enter: se abre ENTREGAR con todo lo que tiene PARA DEVOLUCIÓN." '
-                 'sqref="H4:I4"/></dataValidations><pageMargins left="0.7"', "validación RUT")
-    s1 = s1.replace("<xdr:row>21</xdr:row>", "<xdr:row>23</xdr:row>")          # botones de consulta: bajan 2 filas
-    put(ruta_hoja["INICIO"], s1)
-    dx1 = get("xl/drawings/" + ti["drawing"]).replace("<xdr:row>21</xdr:row>", "<xdr:row>23</xdr:row>")
-    put("xl/drawings/" + ti["drawing"], dx1)
-    vx1 = get("xl/drawings/" + ti["vmlDrawing"])
-    vx1 = re.sub(r"(<x:Anchor>\s*\d+, \d+, )21(, \d+, \d+, \d+, )21(, \d+</x:Anchor>)", r"\g<1>23\g<2>23\g<3>", vx1)
-    put("xl/drawings/" + ti["vmlDrawing"], vx1)
-    agregar_botones("INICIO", [Boton("REGISTRAR (llegó un correo)", "IrRegistrar", 21, 107, 10, 6, 52), Boton("ENTREGAR (viene un cliente)", "IrEntregar", 134, 107, 10, 6, 52),
-                               Boton("BITÁCORA (ver lo registrado)", "IrMovimientos", 247, 104, 10, 6, 52)], w1, 1034, 12, 10, 10, "206.25")
-    agregar_botones("INICIO", [Boton("5 · CERRAR MES", "CerrarMes", 21, 330, 20, 6, 52)], w1, 1037, 15, 13, 13, "499.35")
-    agregar_botones("INICIO", [Boton("BUSCAR", "EntregarDesdeInicio", 640, 150, 3, 4, 36)], w1, 1038, 16, 14, 14, "71.25")
-    agregar_botones("INICIO", [Boton("PARA DEVOLUCIÓN (archivadores)", "IrParaDevolucion", 21, 205, 24, 6, 52), Boton("INFORMES (cifras)", "IrInformes", 236, 150, 24, 6, 52)],
-                    w1, 1039, 17, 15, 15, "560")
-    # posición vertical orientativa de todos los botones de INICIO (Excel la recalcula desde el ancla): suma de las alturas de las filas de arriba
-    alturas = {1: 15, 2: 30, 3: 15, 4: 30, 5: 8, 6: 20.1, 7: 33.95, 8: 20.1, 9: 26, 10: 24, 11: 44.1, 13: 44.1, 15: 44.1, 17: 44.1, 19: 44.1, 21: 44.1, 24: 39.95, 25: 39.95}
-    vx1 = get("xl/drawings/" + ti["vmlDrawing"])
-
-    def margen(mt):
-        a = re.search(r"<x:Anchor>\s*\d+,\s*\d+,\s*(\d+),\s*(\d+),", mt.group(0))
-        top = sum(alturas.get(r, 15) for r in range(1, int(a.group(1)) + 1)) + int(a.group(2)) * 0.75
-        return re.sub(r"margin-top:[\d.]+pt", "margin-top:%gpt" % round(top, 2), mt.group(0), count=1)
-    vx1 = re.sub(r"<v:shape id=.*?</v:shape>", margen, vx1, flags=re.S)
-    put("xl/drawings/" + ti["vmlDrawing"], vx1)
+    # ---------- INICIO (v6.1): hoja armada desde cero (inicio_diseno.py): cabecera, 7 tarjetas, DÍA A DÍA y ARQUEO Y CIERRE DE MES
+    #            separados, y botones grandes como FORMAS con macro (los controles de formulario eran grises y cortaban el texto).
+    import inicio_diseno as di
+    ruta_i = ruta_hoja["INICIO"]
+    ti = objetivos(ruta_i)
+    st_nuevo, EST = di.construir_estilos(get("xl/styles.xml"))
+    put("xl/styles.xml", st_nuevo)
+    if info:
+        n_cust, m_cust = cif["nC"], "$ " + ci.miles(cif["mC"])
+        n_pdev, m_pdev = cif["nP"], "$ %s · %d RUT" % (ci.miles(cif["mP"]), info["pdev_ruts"])
+        n_sal = info["hist"]
+    else:
+        n_cust, m_cust, n_pdev, m_pdev, n_sal = n_cust0, m_cust0, 0, "$ 0 · 0 RUT", 0
+    cuadratura = ("Cuadratura GLOBAL:  %s  =  %s en CUSTODIA  +  %s para devolución  +  0 por arquear  +  %d incidencias   (+ %d salidas registradas)"
+                  % (ci.miles(n_global), ci.miles(n_cust), ci.miles(n_pdev), n_incid, n_sal))
+    ok = "\u2713  "
+    valores_inicio = dict(
+        version=VERSION, periodo=periodo_global, periodo_sub=base_sub, n_global=n_global, m_global=m_global_txt, n_cust=n_cust, m_cust=m_cust,
+        n_pdev=n_pdev, m_pdev=m_pdev, n_sal=n_sal, sal_sub="aún figuran en la GLOBAL", n_arq=0, arq_sub=arq_sub0, n_inc=n_incid, inc_sub=inc_sub0,
+        n_baj=0, baj_sub=baj_sub0, cuadratura=cuadratura, sig_ok=True,
+        siguiente="TODO AL DÍA:  el arqueo del mes está cerrado y cuadra con la GLOBAL.",
+        mov="Al día: nada por aplicar.   EN CUSTODIA: %s   ·   PARA DEVOLUCIÓN: %s" % (ci.miles(n_cust), ci.miles(n_pdev)),
+        estados=[("ok", ok + "LISTO · %s cargada (%s): %s documentos" % (periodo_global, base_sub, ci.miles(n_global))), ("ok", ok + "LISTO · no hay documentos por arquear"),
+                 ("ok", ok + "LISTO · no hay nada que consolidar"), ("ok", ok + "LISTO · no hay bajas por confirmar"),
+                 ("ok", ok + "LISTO · no hay movimientos abiertos en la bitácora")])
+    cab = CABECERA_HOJA.replace("@UID@", re.search(r'xr:uid="([^"]+)"', s1).group(1))
+    put(ruta_i, di.hoja_inicio(EST, valores_inicio, cab))
+    # la hoja ya no tiene controles de formulario: solo el dibujo con las formas (rId1); se retiran el VML y los ctrlProp antiguos de INICIO
+    put(rels_de(ruta_i), '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/%s"/></Relationships>' % ti["drawing"])
+    put("xl/drawings/" + ti["drawing"], di.dibujo_inicio())
+    for nom in ["xl/drawings/" + ti["vmlDrawing"]] + ["xl/ctrlProps/ctrlProp%d.xml" % k for k in range(1, 10)]:
+        if nom in P:
+            del P[nom]
+            orden.remove(nom)
+            if "ctrlProp" in nom:
+                ct = una_vez(ct, '<Override PartName="/%s" ContentType="application/vnd.ms-excel.controlproperties+xml"/>' % nom, "", "ct " + nom)
 
     # ---------- hojas nuevas: REGISTRAR, ENTREGAR, PARA DEVOLUCIÓN, MOVIMIENTOS, INFORMES
     def bot(texto, macro, x, ancho, fila_idx, y1, y2, mt="41.25"):
@@ -893,7 +857,7 @@ def main(orig, bas, modelo, salida, carga=None):
     modulos = [("ThisWorkbook", True, (attrs_doc("ThisWorkbook", BASE_WORKBOOK) + THISWB_CODIGO).encode("cp1252"))]
     for nombre, ruta in ruta_hoja.items():
         code = re.search(r'<sheetPr codeName="([^"]+)"', get(ruta)).group(1)
-        evento = {"REGISTRAR": EVENTO_REGISTRAR, "ENTREGAR": EVENTO_ENTREGAR, "INICIO": EVENTO_INICIO}.get(nombre, "")
+        evento = {"REGISTRAR": EVENTO_REGISTRAR, "ENTREGAR": EVENTO_ENTREGAR}.get(nombre, "")
         modulos.append((code, True, (attrs_doc(code, BASE_SHEET) + evento).encode("cp1252")))
     modulos.append(("modCustodia", False, open(bas, "rb").read()))
     put("xl/vbaProject.bin", construir_vba(modelo, modulos))

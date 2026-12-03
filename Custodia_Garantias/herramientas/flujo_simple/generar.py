@@ -1,6 +1,6 @@
-"""Flujo simple para el equipo (Control de Custodia de Garantías v6.0): 3 páginas A4 horizontales.
+"""Flujo simple para el equipo (Control de Custodia de Garantías v6.1): 3 páginas A4 horizontales.
 Genera flujo_simple.html; luego:  node render.js flujo_simple.html SALIDA FLUJO_SIMPLE_PARA_EL_EQUIPO.pdf
-Todo el contenido sale de lo que hace la planilla v6.0 (ver salida/MANUAL.md); no lleva datos reales."""
+Todo el contenido sale de lo que hace la planilla v6.1 (ver salida/MANUAL.md); no lleva datos reales."""
 import sys
 
 CSS = """
@@ -87,7 +87,7 @@ def pagina1():
    <div class="caja reg"><h3>REGLA DE ORO</h3>
     <div style="font-size:14.7px;line-height:1.4">Una boleta sale de custodia <b>solo cuando llega el correo de Garantías</b> y se registra en la planilla.<br><br><b>La GLOBAL manda:</b> si Contabilidad y la planilla no coinciden, se revisa en el cierre del mes.</div></div>
    <div class="caja ok"><h3>Siempre cuadra</h3>
-    <div style="font-size:13.7px;line-height:1.4">CUSTODIA + PARA DEVOLUCIÓN + POR ARQUEAR + incidencias = <b>GLOBAL</b> (INICIO lo dice: <b>CUADRA</b> en verde).</div></div>
+    <div style="font-size:13.7px;line-height:1.4">CUSTODIA + PARA DEVOLUCIÓN + salidas registradas + POR ARQUEAR + incidencias = <b>GLOBAL</b> (INICIO lo muestra con las tarjetas y el sello <b>CUADRA</b> en verde).</div></div>
   </div>
  </div>
  <div class="caja" style="margin-top:12px"><h3>Las hojas del libro, en el orden de las pestañas</h3>
@@ -97,14 +97,14 @@ def pagina1():
    <div class="g"><div class="gt">Consultar</div><span class="h gr">MOVIMIENTOS</span><span class="h gr">INFORMES</span></div>
    <div class="g"><div class="gt">Cruce de fin de mes</div><span class="h gr">POR ARQUEAR</span><span class="h gr">INCIDENCIAS</span><span class="h gr">BAJAS</span><span class="h gr">GLOBAL</span></div>
   </div></div>
- <div class="pie"><span>Control de Custodia de Garantías · v6.0</span><span>Página 1 de 3</span></div>
+ <div class="pie"><span>Control de Custodia de Garantías · v6.1</span><span>Página 1 de 3</span></div>
 </div>"""
 
 def pagina2():
     return """
 <div class="p">
  <h1>2 · EL DÍA A DÍA: dos situaciones, dos pantallas</h1>
- <div class="sub">Todo se hace con botones, desde <b>INICIO</b>. Las celdas amarillas son las que escribes tú.</div>
+ <div class="sub">Todo se hace con los botones de <b>INICIO</b> (zona <b>DÍA A DÍA</b>). Las celdas amarillas, dentro de REGISTRAR y ENTREGAR, son las que escribes tú.</div>
  <div class="cols">
   <div class="col">
    <div class="cab az">📧 LLEGÓ UN CORREO DE GARANTÍAS<small>Botón <span class="btn" style="background:#fff;color:#1F3864">REGISTRAR</span> de INICIO</small></div>
@@ -117,9 +117,9 @@ def pagina2():
    </div>
   </div>
   <div class="col">
-   <div class="cab na">🧑 VIENE UN CLIENTE A RETIRAR<small>Caja de RUT en <b>INICIO</b> (arriba)</small></div>
+   <div class="cab na">🧑 ENTREGAR BOLETAS AL CLIENTE<small>Botón <span class="btn" style="background:#fff;color:#7A5200">ENTREGAR</span> de INICIO</small></div>
    <div class="pasos" style="border-color:#C98A00">
-    <div class="paso"><span class="n" style="background:#C98A00">1</span><div>Escribe el <b>RUT del deudor</b> <span class="inp">76.123.456-7</span> y presiona <span class="btn am">BUSCAR</span>. (También sirve un folio; en ENTREGAR, el N° de devolución.) <i>RUT de ejemplo.</i></div></div>
+    <div class="paso"><span class="n" style="background:#C98A00">1</span><div>En ENTREGAR escribe el <b>RUT del deudor</b> <span class="inp">76.123.456-7</span> y presiona <span class="btn am">BUSCAR</span>. (También sirve un folio o el N° de devolución.) <i>RUT de ejemplo.</i></div></div>
     <div class="paso"><span class="n" style="background:#C98A00">2</span><div>Aparece <b>todo lo que ese RUT tiene PARA DEVOLUCIÓN, ya marcado «SÍ»</b>. Cambia a <b>NO</b> lo que no se lleva.</div></div>
     <div class="paso"><span class="n" style="background:#C98A00">3</span><div>Anota <b>quién retira</b> (nombre y RUT), <b>en calidad de</b> (titular, representante legal, apoderado) y la fecha (propone «hoy»).</div></div>
     <div class="paso"><span class="n" style="background:#C98A00">4</span><div>Presiona <span class="btn am">REGISTRAR ENTREGA</span> y confirma. <b>Imprime el comprobante</b>, que firma quien retira.</div></div>
@@ -142,14 +142,14 @@ def pagina2():
    <span style="background:#E8F0FA;padding:0 6px;border-radius:4px">AZUL / BLANCO</span> lo llena la planilla<br>
    <b style="color:#1B5E20">VERDE</b> OK · <b style="color:#9B1C1C">ROJO</b> error o revisar · <b style="color:#C98A00">ÁMBAR</b> pendiente</div></div>
  </div>
- <div class="pie"><span>Control de Custodia de Garantías · v6.0</span><span>Página 2 de 3</span></div>
+ <div class="pie"><span>Control de Custodia de Garantías · v6.1</span><span>Página 2 de 3</span></div>
 </div>"""
 
 def pagina3():
     return """
 <div class="p">
  <h1>3 · FIN DE MES: cinco pasos, siempre en orden</h1>
- <div class="sub">Cuando llega la GLOBAL de Contabilidad. Bajo cada botón de INICIO aparece si su paso está <b>LISTO</b> o <b>PENDIENTE</b>; arriba dice cuál es el <b>SIGUIENTE PASO</b>.</div>
+ <div class="sub">Cuando llega la GLOBAL de Contabilidad. En la zona <b>ARQUEO Y CIERRE DE MES</b> de INICIO, junto a cada botón, aparece si su paso está <b>LISTO</b> o <b>PENDIENTE</b>; arriba dice cuál es el <b>SIGUIENTE PASO</b>.</div>
  <div class="cinta">
   <div class="s"><span class="tit">1 · CARGAR GLOBAL</span>Elige el Excel de Contabilidad e indica el período. Se cruza por folio y arma solo la lista <b>POR ARQUEAR</b>.</div><div class="f">➜</div>
   <div class="s"><span class="tit">2 · ARQUEAR</span>En las cajas, marca cada documento: <b>ENCONTRADO</b> o <b>NO ENCONTRADO</b>. Se puede hacer por partes (IMPRIMIR LISTA).</div><div class="f">➜</div>
@@ -179,7 +179,7 @@ def pagina3():
     <div style="font-size:13.1px;line-height:1.4">Los mensajes dicen el <b>paso</b> en que falló. Saca un pantallazo y avisa: se puede volver atrás con el respaldo.</div></div>
   </div>
  </div>
- <div class="pie"><span>Control de Custodia de Garantías · v6.0</span><span>Página 3 de 3</span></div>
+ <div class="pie"><span>Control de Custodia de Garantías · v6.1</span><span>Página 3 de 3</span></div>
 </div>"""
 
 def main(salida):

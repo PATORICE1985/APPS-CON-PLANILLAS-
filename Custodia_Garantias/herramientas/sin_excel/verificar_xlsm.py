@@ -1,4 +1,4 @@
-"""Verifica el .xlsm armado sin Excel (v6.0). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
+"""Verifica el .xlsm armado sin Excel (v6.1). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
 Con el JSON de la carga inicial también comprueba que las hojas CUSTODIA, PARA DEVOLUCIÓN y HISTORIAL BAJAS cuadran con la GLOBAL."""
 import io
 import os
@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(QUI, "..", "pipt", "lib"))
 import olefile  # noqa: E402
 
 import carga_inicial as ci  # noqa: E402
+import inicio_diseno as di  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
@@ -60,7 +61,7 @@ for n in zx.namelist():
 chk(not mal, "todas las relaciones (.rels) apuntan a partes que existen %s" % (mal[:3] if mal else ""))
 
 print("2) Datos y botones")
-cambiadas = [n for n in zo.namelist() if zo.read(n) != zx.read(n)]
+cambiadas = [n for n in zo.namelist() if n not in zx.namelist() or zo.read(n) != zx.read(n)]
 print("     partes modificadas:", cambiadas)
 for hoja, nom in (("sheet4", "INCIDENCIAS"), ("sheet6", "GLOBAL")):
     chk("xl/worksheets/%s.xml" % hoja not in cambiadas, "%s idéntica byte a byte" % nom)
@@ -68,8 +69,8 @@ macros = []
 for n in zx.namelist():
     if re.match(r"xl/worksheets/sheet\d+\.xml", n):
         macros += re.findall(r'macro="\[0\]!([A-Za-z]+)"', zx.read(n).decode())
-NB = 54
-chk(len(macros) == NB, f"{NB} botones con macro asignada ({len(macros)} encontrados)")
+NB = 38                                           # controles de formulario (INICIO ya no tiene: v6.1 usa formas con macro)
+chk(len(macros) == NB, f"{NB} botones de formulario con macro asignada en las demás hojas ({len(macros)} encontrados)")
 fuente = open(bas, "rb").read().decode("cp1252")
 faltan = sorted({m for m in macros if not re.search(r"^Public Sub %s\(\)" % m, fuente, re.M)})
 chk(not faltan, "cada macro de botón existe como 'Public Sub' en el módulo %s" % (faltan or ""))
@@ -90,6 +91,10 @@ for n in zx.namelist():
         rid_decl = set(re.findall(r'Id="(rId\d+)"', rl_))
         if not rid_usados <= rid_decl:
             mal.append(n)
+        if not rid_usados:                                # hoja sin controles de formulario (INICIO v6.1): no debe quedar VML suelto
+            if "legacyDrawing" in sx_ or "vmlDrawing" in rl_:
+                mal.append(n + " (VML sobrante)")
+            continue
         # cada botón de la hoja debe existir también en su VML y su dibujo (mismo shapeId)
         vm = zx.read("xl/drawings/vmlDrawing%s.vml" % re.search(r"sheet(\d+)", n).group(1)).decode()
         sid = set(re.findall(r'<control shapeId="(\d+)"', sx_))
@@ -108,7 +113,9 @@ chk(mods == ["ThisWorkbook"] + ["Hoja%d" % i for i in range(1, 13)] + ["modCusto
 src = ovba.decompress(o.openstream("VBA/modCustodia").read())
 chk(src == open(bas, "rb").read(), "el código de modCustodia guardado es IDÉNTICO al .bas (%d bytes)" % len(src))
 fuente_bas = open(bas, "rb").read().decode("cp1252")
-for mod, ev, rut_ in (("Hoja1", "InicioCambio", "INICIO"), ("Hoja8", "RegistroCambio", "REGISTRAR"), ("Hoja9", "EntregaCambio", "ENTREGAR")):
+t1_ = ovba.decompress(o.openstream("VBA/Hoja1").read()).decode("cp1252")
+chk("Worksheet_Change" not in t1_ and "InicioCambio" not in fuente_bas and "EntregarDesdeInicio" not in fuente_bas, "INICIO (Hoja1) ya no tiene evento ni macros de la caja de RUT")
+for mod, ev, rut_ in (("Hoja8", "RegistroCambio", "REGISTRAR"), ("Hoja9", "EntregaCambio", "ENTREGAR")):
     t_ = ovba.decompress(o.openstream("VBA/" + mod).read()).decode("cp1252")
     chk("Private Sub Worksheet_Change(ByVal Target As Range)" in t_ and "modCustodia.%s Target" % ev in t_ and re.search(r"^Public Sub %s\(" % ev, fuente_bas, re.M),
         "hoja %s (%s): Worksheet_Change -> modCustodia.%s" % (rut_, mod, ev))
@@ -118,8 +125,10 @@ tw = ovba.decompress(o.openstream("VBA/ThisWorkbook").read()).decode("cp1252")
 chk("Private Sub Workbook_Open()" in tw and "modCustodia.AlAbrir" in tw, "ThisWorkbook contiene Workbook_Open -> modCustodia.AlAbrir")
 sheets_cn = re.findall(r'<sheetPr codeName="([^"]+)"', "".join(zx.read("xl/worksheets/sheet%d.xml" % i).decode() for i in range(1, 13)))
 chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas = Hoja1..Hoja12 (coinciden con los módulos)")
-chk('Private Const K_RUT As String = "H4"' in fuente_bas and 'Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas,
-    "el módulo apunta a las celdas y hojas de v6.0 (K_RUT = H4, PARA DEVOLUCIÓN, INFORMES)")
+kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
+chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
+chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
+    and 'VERSION_MACRO As String = "6.1"' in fuente_bas, "el módulo es la v6.1 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 from oletools.olevba import VBA_Parser  # noqa: E402
 vp = VBA_Parser(os.path.basename(xlsm), data=open(xlsm, "rb").read())
 nombres = [(m[2], len(m[3])) for m in vp.extract_macros()]
@@ -155,7 +164,12 @@ chk(dvb.formula1 == '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"', "BAJAS
 chk(wb.defined_names.get("FechaCorteGlobal") is not None, "nombre oculto FechaCorteGlobal presente")
 stx = zx.read("xl/styles.xml").decode()
 xfs = re.findall(r"<xf\b[^>]*?(?:/>|>.*?</xf>)", re.search(r"<cellXfs[^>]*>(.*?)</cellXfs>", stx, re.S).group(1), re.S)
-chk(len(xfs) == 27, "estilos: 27 cellXfs (21 originales + 6 nuevos)")
+_, _est = di.construir_estilos(zo.read("xl/styles.xml").decode())
+chk(len(xfs) == 27 + len(set(_est.values())) and re.search(r'<cellXfs count="(\d+)"', stx).group(1) == str(len(xfs)), "estilos: %d cellXfs (21 originales + 6 de edición + %d de la portada); el conteo declarado coincide" % (len(xfs), len(set(_est.values()))))
+def _cuenta(tag, hijo):
+    blk = re.search(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), stx, re.S).group(1)
+    return re.search(r'<%s count="(\d+)"' % tag, stx).group(1) == str(len(re.findall(r"<%s[ >/]" % hijo, blk)))
+chk(_cuenta("fonts", "font") and _cuenta("fills", "fill") and _cuenta("borders", "border"), "estilos: los conteos declarados de fuentes, rellenos y bordes coinciden con lo que hay")
 
 
 def editable(sx_txt, ref):
@@ -250,30 +264,43 @@ for nom in ORDEN:
 else:
     chk(True, "las 12 hojas respetan el orden de elementos del esquema (sheetData, protección, filtro, combinadas, formatos, validaciones, márgenes, dibujos) y no tienen validaciones vacías")
 
-# --- INICIO
+# --- INICIO (v6.1)
 ini = wb["INICIO"]
 mer = [str(r) for r in ini.merged_cells.ranges]
-chk((ini["E7"].value, ini["N7"].value, ini["Q10"].value) == (20258, 44, "CUADRA"), "INICIO: GLOBAL 20.258 · incidencias 44 · CUADRA")
-chk(ini["B4"].value.startswith("¿VIENE UN CLIENTE A RETIRAR?") and "B4:F4" in mer and "H4:I4" in mer and editable(hoja_xml("INICIO"), "H4") and editable(hoja_xml("INICIO"), "I4")
-    and not editable(hoja_xml("INICIO"), "B4"), "INICIO: barra del RUT (B4 etiqueta · H4:I4 celda amarilla editable · botón BUSCAR)")
-chk(len(ini.data_validations.dataValidation) == 1 and "Cliente que viene a retirar" in (ini.data_validations.dataValidation[0].promptTitle or ""), "INICIO: aviso de ayuda al seleccionar la celda del RUT")
-chk("H11:R11" in mer and "REGISTRAR cuando llega un correo" in str(ini["H11"].value), "INICIO: bloque DÍA A DÍA en H11:R11")
-chk("H21:R21" in mer and str(ini["H21"].value).startswith("Aplica a CUSTODIA"), "INICIO: paso 5 CERRAR MES descrito en H21:R21")
-chk(ini["B23"].value == "CONSULTAS" and "B23:R23" in mer and ini["B27"].value.startswith("Versión 6.0") and "B27:R27" in mer, "INICIO: consultas (fila 23-25), nota y versión 6.0 (fila 27)")
+DI = di.DIRECCIONES
+chk((ini[DI["K_GLOBAL"]].value, ini[DI["K_INC"]].value, str(ini[DI["K_CUADRA_OK"]].value).strip(" \u2713")) == (20258, 44, "CUADRA"), "INICIO: BASE GLOBAL 20.258 · incidencias 44 · CUADRA")
+rot = [str(ini["%s%d" % (c1, di.FILA["tl"])].value) for c1, _ in di.TARJ_COLS]
+chk(rot == ["BASE GLOBAL", "EN CUSTODIA", "PARA DEVOLUCIÓN", "SALIDAS REGISTRADAS", "POR ARQUEAR", "INCIDENCIAS VIGENTES", "ALERTAS DE BAJA"],
+    "INICIO: 7 tarjetas, con PARA DEVOLUCIÓN y SALIDAS REGISTRADAS junto a EN CUSTODIA (la cuenta se ve completa) %s" % rot)
+chk(all("%s%d:%s%d" % (c1, di.FILA[f], c2, di.FILA[f]) in mer for c1, c2 in di.TARJ_COLS for f in ("tl", "tn", "ts")), "INICIO: cada tarjeta es una combinada de 2 columnas (rótulo, cifra y detalle)")
+txt_ini = " ".join(str(c.value) for fila in ini.iter_rows() for c in fila if c.value is not None)
+chk("viene un cliente" not in txt_ini.lower() and "RUT" not in str(ini["B1"].value or "") and not ini.data_validations.dataValidation,
+    "INICIO: sin la barra «¿viene un cliente a retirar?» ni celdas editables")
+chk(str(ini["B%d" % di.FILA["bdia"]].value).startswith("DÍA A DÍA") and str(ini["B%d" % di.FILA["barq"]].value).startswith("ARQUEO Y CIERRE DE MES")
+    and di.FILA["bdia"] < di.FILA["mov"] < di.FILA["lcons"] < di.FILA["chips"] < di.FILA["barq"] < di.FILA["s1a"], "INICIO: dos zonas separadas: DÍA A DÍA (arriba) y ARQUEO Y CIERRE DE MES (abajo, con sus 5 pasos)")
+chk(str(ini[DI["K_PERIODO"]].value) == "Octubre 2026" and str(ini[DI["K_PERIODO_SUB"]].value).startswith("Base inicial"), "INICIO: período de la GLOBAL en la cabecera")
+chk(all(str(ini[DI["K_PASO%d" % i]].value).startswith("\u2713  LISTO") for i in range(1, 6)) and str(ini[DI["K_SIG"]].value).startswith("TODO AL DÍA"), "INICIO: pasos en LISTO y «TODO AL DÍA» al partir")
+chk(str(ini[DI["K_MOV"]].value).startswith("Al día: nada por aplicar"), "INICIO: línea de la bitácora")
 si1 = hoja_xml("INICIO")
 filas = [int(x) for x in re.findall(r'<row r="(\d+)"', si1)]
-chk(filas == sorted(set(filas)), "INICIO: filas en orden ascendente y sin repetir (%s)" % filas)
+chk(filas == sorted(set(filas)) and len(filas) == len(di.FILAS), "INICIO: %d filas en orden ascendente y sin repetir" % len(filas))
+chk("<legacyDrawing" not in si1 and "<controls>" not in si1 and 'objects="1"' in si1 and "<drawing r:id=\"rId1\"/>" in si1, "INICIO: solo dibujo de formas (sin controles de formulario), hoja protegida")
 dr1 = zx.read("xl/drawings/drawing1.xml").decode()
-anc = re.findall(r"<xdr:from><xdr:col>\d+</xdr:col><xdr:colOff>-?\d+</xdr:colOff><xdr:row>(\d+)</xdr:row>.*?<a:t>([^<]*)</a:t>", dr1, re.S)
-filas_b = {t: int(r) for r, t in anc}
-chk(filas_b.get("BUSCAR") == 3 and filas_b.get("REGISTRAR (llegó un correo)") == 10 and filas_b.get("ENTREGAR (viene un cliente)") == 10 and filas_b.get("BITÁCORA (ver lo registrado)") == 10
-    and filas_b.get("5 · CERRAR MES") == 20 and filas_b.get("1 · CARGAR GLOBAL DEL MES") == 12 and filas_b.get("HISTORIAL BAJAS") == 23 and filas_b.get("BUSCAR FOLIO") == 23
-    and filas_b.get("PARA DEVOLUCIÓN (archivadores)") == 24 and filas_b.get("INFORMES (cifras)") == 24,
-    "INICIO: botones en su fila (BUSCAR RUT 4 · día a día 11 · pasos 13-21 · consultas 24 y 25)")
-chk(set(macros) >= {"IrRegistrar", "IrEntregar", "IrMovimientos", "RevisarRegistro", "RegistrarLote", "LimpiarRegistro", "BuscarEntrega", "VerPendientes", "LimpiarEntrega",
-                    "RegistrarEntrega", "ReimprimirComprobante", "EntregarDesdeInicio", "IrParaDevolucion", "IrInformes", "ActualizarInformes", "ImprimirInformes",
-                    "AnularFila", "ResumenMes", "CerrarMes", "CargarGlobal", "ConsolidarArqueo", "ImprimirPorArquear"},
-    "macros de botones: registrar, entregar (+ comprobante), RUT en INICIO, PARA DEVOLUCIÓN, INFORMES, bitácora, cerrar mes, pasos 1-4 e impresión")
+macros_f = re.findall(r'<xdr:sp macro="\[0\]!([A-Za-z]+)"', dr1)
+chk(sorted(macros_f) == sorted(di.MACROS_BOTONES) and len(macros_f) == 15, "INICIO: 15 botones-forma (3 grandes del día a día · 7 consultas · 5 pasos) con su macro: %s" % sorted(set(di.MACROS_BOTONES) ^ set(macros_f)))
+chk(not [m for m in macros_f if not re.search(r"^Public Sub %s\(\)" % m, fuente, re.M)], "INICIO: cada macro de botón existe como 'Public Sub'")
+ids_f = re.findall(r'<xdr:cNvPr id="(\d+)"', dr1)
+chk(len(ids_f) == len(set(ids_f)) == 15 and "<mc:AlternateContent" not in dr1, "INICIO: formas con id único y sin contenido alternativo")
+anc = re.findall(r"<xdr:from><xdr:col>(\d+)</xdr:col><xdr:colOff>(-?\d+)</xdr:colOff><xdr:row>(\d+)</xdr:row><xdr:rowOff>(-?\d+)</xdr:rowOff></xdr:from><xdr:to><xdr:col>(\d+)</xdr:col><xdr:colOff>(-?\d+)</xdr:colOff><xdr:row>(\d+)</xdr:row>", dr1)
+chk(len(anc) == 15 and all(0 <= int(c1) <= int(c2) <= len(di.COLS_PX) and int(r2) <= len(di.FILAS) and int(o1) >= 0 and int(ro1) >= 0 for c1, o1, r1, ro1, c2, o2, r2 in anc for ro1 in [ro1]),
+    "INICIO: todas las formas caen dentro de la hoja")
+# la zona de cada botón: los 3 grandes y las consultas en DÍA A DÍA; los 5 pasos en ARQUEO
+fila_de = {m: int(r1) + 1 for m, (c1, o1, r1, ro1, c2, o2, r2) in zip(macros_f, anc)}
+chk(all(di.FILA["bdia"] < fila_de[m] < di.FILA["barq"] for m in ("IrRegistrar", "IrEntregar", "IrMovimientos", "IrCustodia", "IrParaDevolucion", "IrHistorial", "IrIncidencias", "IrGlobal", "IrInformes", "BuscarFolio"))
+    and all(fila_de[m] > di.FILA["barq"] for m in ("CargarGlobal", "IrPorArquear", "ConsolidarArqueo", "IrBajas", "CerrarMes")), "INICIO: cada botón queda dentro de su zona (día a día / arqueo y cierre)")
+chk(set(macros) >= {"RevisarRegistro", "RegistrarLote", "LimpiarRegistro", "BuscarEntrega", "VerPendientes", "LimpiarEntrega", "RegistrarEntrega", "ReimprimirComprobante",
+                    "ActualizarInformes", "ImprimirInformes", "AnularFila", "ResumenMes", "ImprimirPorArquear"},
+    "macros de botones de las demás hojas: registrar, entregar (+ comprobante), PARA DEVOLUCIÓN, INFORMES, bitácora e impresión")
 chk("Boletas que están HOY" in str(wb["CUSTODIA"]["A2"].value) and "Color de F.Término" in str(wb["CUSTODIA"]["A2"].value), "CUSTODIA: la descripción explica que es lo que hay en las cajas fuertes y los colores de vencimiento")
 
 print("5) Cuadratura de los datos")
@@ -329,9 +356,15 @@ if carga_json:
     mon = lambda lst: sum(v.get("Q", 0) for v in lst)  # noqa: E731
     chk(abs(mon(cust_o) - (mon(cust_x) + mon(pdev_x) + mon(hist_x))) < 1, "los montos también cuadran: %s original = %s custodia + %s para devolución + %s historial" %
         (ci.miles(mon(cust_o)), ci.miles(mon(cust_x)), ci.miles(mon(pdev_x)), ci.miles(mon(hist_x))))
-    chk((ini["H7"].value, ini["B10"].value) == (len(cust_x), "Cuadratura GLOBAL:  20.258  =  %s en CUSTODIA  +  %s para devolución  +  0 por arquear  +  44 incidencias   (+ %d salidas registradas)" %
-                                              (ci.miles(len(cust_x)), ci.miles(len(pdev_x)), len(hist_x))), "INICIO: H7 y la línea de cuadratura muestran las mismas cifras que las hojas")
-    chk(ini["H8"].value == "$ " + ci.miles(mon(cust_x)), "INICIO: monto EN CUSTODIA = $ %s" % ci.miles(mon(cust_x)))
+    chk((ini[DI["K_CUST"]].value, ini[DI["K_PDEV"]].value, ini[DI["K_SAL"]].value, ini[DI["K_CUADRA"]].value) == (len(cust_x), len(pdev_x), len(hist_x),
+        "Cuadratura GLOBAL:  20.258  =  %s en CUSTODIA  +  %s para devolución  +  0 por arquear  +  44 incidencias   (+ %d salidas registradas)" % (ci.miles(len(cust_x)), ci.miles(len(pdev_x)), len(hist_x))),
+        "INICIO: las tarjetas y la línea de cuadratura muestran las mismas cifras que las hojas")
+    chk(ini[DI["K_CUST"]].value + ini[DI["K_PDEV"]].value + ini[DI["K_SAL"]].value + ini[DI["K_ARQ"]].value + ini[DI["K_INC"]].value == ini[DI["K_GLOBAL"]].value,
+        "INICIO: las 5 tarjetas suman la BASE GLOBAL: %d + %d + %d + %d + %d = %d" % (ini[DI["K_CUST"]].value, ini[DI["K_PDEV"]].value, ini[DI["K_SAL"]].value, ini[DI["K_ARQ"]].value, ini[DI["K_INC"]].value, ini[DI["K_GLOBAL"]].value))
+    chk(ini[DI["K_CUST_SUB"]].value == "$ " + ci.miles(mon(cust_x)), "INICIO: monto EN CUSTODIA = $ %s" % ci.miles(mon(cust_x)))
+    n_rut = len({ci.txt(v.get("E")) for v in pdev_x})
+    chk(ini[DI["K_PDEV_SUB"]].value == "$ %s · %d RUT" % (ci.miles(mon(pdev_x)), n_rut), "INICIO: PARA DEVOLUCIÓN = $ %s · %d RUT (archivadores)" % (ci.miles(mon(pdev_x)), n_rut))
+    chk(inf["D8"].value == "%d RUT distintos" % n_rut, "INFORMES: «%d RUT distintos» coincide con INICIO (se agrupa por RUT)" % n_rut)
     # INFORMES horneado = recalculado
     cif = ci.cifras_informe(cust_x, pdev_x, hist_x, 46326, ci.nombre_mes_hoy(), 44, 20258, "Octubre 2026", "")
     ok_inf = (inf["B7"].value == cif["nC"] and inf["C7"].value == cif["mC"] and inf["B8"].value == cif["nP"] and inf["C8"].value == cif["mP"] and inf["B10"].value == 44 and inf["B13"].value == 20258

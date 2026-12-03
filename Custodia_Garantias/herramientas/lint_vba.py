@@ -26,7 +26,7 @@ rset select set single static step stop string sub then to true type typeof unti
 
 CONOCIDOS = set("""
 application thisworkbook workbooks workbook worksheet worksheets range cells rows columns names sheets activesheet
-format left right mid len instr instrrev ucase lcase trim ltrim rtrim replace split join cstr clng cdbl cdate cdec val int
+format chrw chr left right mid len instr instrrev ucase lcase trim ltrim rtrim replace split join cstr clng cdbl cdate cdec val int
 abs isnumeric isdate isempty isnull iserror vartype array ubound lbound environ dir mkdir msgbox inputbox createobject
 timer now date dateadd dateserial day month year iif rgb chr err number description raise exists add item count
 screenupdating enableevents calculation statusbar cursor goto xlcalculationmanual xlcalculationautomatic xlwait xldefault

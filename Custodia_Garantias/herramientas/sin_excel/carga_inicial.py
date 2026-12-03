@@ -247,10 +247,13 @@ def cifras_informe(cust, pdev, hist, corte, per_mes, n_incid, n_global, periodo_
         venc[i][0] += 1
         venc[i][1] += mon
     mP = 0.0
+    nombre_rut = {}
     for v in pdev:
         mon = v.get("Q", 0)
         mP += mon
-        _sumar(rut, "%s-%s · %s" % (txt(v.get("E")), txt(v.get("F")), txt(v.get("G"))), mon)
+        kr = "%s-%s" % (txt(v.get("E")), txt(v.get("F")))                    # se agrupa por RUT (archivador); el nombre es el primero que aparece
+        nombre_rut.setdefault(kr, txt(v.get("G")))
+        _sumar(rut, "%s · %s" % (kr, nombre_rut[kr]), mon)
     mot_mes, mot_tot = [0] * 6, [0] * 6
     for v in hist:
         m = txt(v.get("V")).upper()

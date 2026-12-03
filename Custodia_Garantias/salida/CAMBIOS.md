@@ -1,8 +1,24 @@
 # CAMBIOS — respecto de la planilla original y del borrador `modCustodia.bas` v1.2
 
-> El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0.
+> El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
-## 0. Versión 6.0 (una planilla simple y cuadrada: CUSTODIA · PARA DEVOLUCIÓN · HISTORIAL)
+## 0. Versión 6.1 (portada INICIO rediseñada · REGISTRAR mueve la boleta en el acto)
+
+Origen: revisión en Excel real de la v6.0 («funciona hasta ahora»): se pidió quitar «¿viene un cliente a retirar?» de INICIO, **cambiarle la cara** (se veía antigua), que las tarjetas **incluyan PARA DEVOLUCIÓN** (sin esa cifra la cuenta parecía descuadrada), **separar mejor lo del arqueo y lo del día a día** y que los **botones se lean**.
+
+| Antes (v6.0) | Ahora (v6.1) |
+|---|---|
+| Portada con celdas de colores suaves y botones de formulario grises que cortaban el texto («BITÁCORA (ver lo regis…») | Portada nueva, plana y moderna (tipografía Segoe UI, paleta azul marino / azul / verde azulado): cabecera con el **período de la GLOBAL**, **7 tarjetas**, línea de cuadratura con sello **CUADRA** y **botones-forma grandes** con texto completo |
+| Cifras: PERÍODO · BASE GLOBAL · EN CUSTODIA · POR ARQUEAR · INCIDENCIAS · BAJAS (no sumaban: faltaban 317) | Tarjetas **BASE GLOBAL · EN CUSTODIA · PARA DEVOLUCIÓN · SALIDAS REGISTRADAS · POR ARQUEAR · INCIDENCIAS VIGENTES · ALERTAS DE BAJA**: 19.897 + 231 + 86 + 0 + 44 = **20.258** (el período pasó a la cabecera) |
+| Barra «¿VIENE UN CLIENTE A RETIRAR? Escribe su RUT» + botón BUSCAR en INICIO | **Eliminada.** Se entrega desde el botón **ENTREGAR** (ahí está la búsqueda por RUT, folio o N° de devolución). Se quitaron `InicioCambio`, `EntregarDesdeInicio` y el evento de la hoja |
+| Día a día y fin de mes mezclados en la misma pantalla | **Dos zonas con banda de color**: **DÍA A DÍA** (azul: REGISTRAR · ENTREGAR · BITÁCORA, estado de la bitácora y 7 consultas) y **ARQUEO Y CIERRE DE MES** (verde azulado: los 5 pasos, cada uno con botón, explicación y estado LISTO · PENDIENTE · EN ESPERA) |
+| 16 botones de formulario en INICIO | **15 botones-forma** (rectángulos redondeados con macro asignada). Las demás hojas conservan sus botones de formulario |
+| *Corrección de un hueco de la v6.0:* **REGISTRAR LOS OK** dejaba las salidas anotadas en la bitácora, pero la boleta **solo se movía al CERRAR MES** (aunque el manual decía «en el acto») | `RegistrarLote` ahora **guarda un respaldo y aplica la salida al instante** (`AplicarInmediatas`: DEVOLUCIÓN y prórroga antigua → PARA DEVOLUCIÓN; COBRO y OTROS → HISTORIAL BAJAS; REINGRESO desde PARA DEVOLUCIÓN → CUSTODIA) y actualiza todas las tarjetas |
+| INFORMES contaba «RUT distintos» por RUT + nombre escrito (99; algunos RUT con dos grafías) | Se agrupa **por RUT** (un archivador por RUT): **93 RUT** en INFORMES y en la tarjeta |
+
+Cambios técnicos: nuevo `herramientas/sin_excel/inicio_diseno.py` (única fuente de la portada: estilos, hoja, formas y direcciones de celda); `armar_xlsm.py` arma INICIO desde cero y retira su VML y sus 9 `ctrlProp`; `verificar_xlsm.py` comprueba que las constantes `K_*` del VBA coincidan con las celdas de la portada y que las 5 tarjetas sumen la GLOBAL; `modCustodia.bas` 6.1 (tarjetas PARA DEVOLUCIÓN y SALIDAS, colores nuevos, `RegistrarLote` con respaldo y aplicación inmediata). **Pendiente de prueba en Excel:** que las formas ejecuten su macro (ver `PRUEBAS_V6.md`, A0); si alguna no lo hiciera, se cambia a control de formulario.
+
+## 0a. Versión 6.0 (una planilla simple y cuadrada: CUSTODIA · PARA DEVOLUCIÓN · HISTORIAL)
 
 Origen: el pedido de dejar la estructura **lo más simple posible** para revisar, devolver, entregar las boletas y emitir informes, con todo cuadrado y botones coherentes; más la información de Garantías (correos, N° de devolución, archivadores por RUT) y el folio 802265, endosado para devolución.
 
@@ -24,7 +40,7 @@ Cambios técnicos: `modCustodia.bas` v6.0 (≈4.700 líneas): `AnalizarBitacora`
 
 > **Estado honesto:** armado y verificado **sin Excel**: análisis estático del VBA (0 observaciones), verificación estructural del archivo, conciliación **folio por folio** de la carga inicial (CUSTODIA + PARA DEVOLUCIÓN + HISTORIAL = CUSTODIA original; + incidencias = GLOBAL), apertura y vista previa en LibreOffice. Las macros **no se han ejecutado en Excel real**: prueba en una **copia** con `PRUEBAS_V6.md`. Lo registrado en una copia v5.x **no se traspasa** (cambió la estructura).
 
-## 0a. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
+## 0b. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
 
 Origen: error de VENTANILLA (`Select` de Range) y el pedido de «un cambio radical» para ingresar y devolver de forma más simple (aprobado con la maqueta `MAQUETA_flujo_diario_v5.pdf`).
 
