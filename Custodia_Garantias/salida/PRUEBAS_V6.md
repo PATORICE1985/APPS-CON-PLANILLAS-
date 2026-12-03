@@ -1,0 +1,62 @@
+# Pruebas de la versión 6.0 — para hacer en Excel (en una COPIA del archivo)
+
+> **Estado honesto:** la v6.0 se armó y revisó **sin Excel**: lectura estática del VBA con el analizador propio (0 observaciones), verificación estructural del archivo (12 hojas, 54 botones, 14 módulos, filtros y nombres definidos), conciliación folio por folio de la carga inicial y apertura/vista previa en LibreOffice (que no dibuja los botones de formulario). Las **macros no se han ejecutado en Excel real**: esta guía es para hacerlo. Si algo falla, mándame el pantallazo (el mensaje dice el «paso en que falló»).
+
+## 0. Antes de empezar
+1. Trabaja en una **copia** del `.xlsm`; clic derecho → Propiedades → **Desbloquear** y luego **Habilitar contenido**.
+2. Si al abrir aparece el cuadro de **reparación** o un error de compilación (`Alt+F11` → `Depurar > Compilar VBAProject`), mándame el pantallazo.
+3. Debe abrir en **INICIO** con la versión **6.0** al pie. Las hojas están protegidas (clave `tesoreria`).
+4. Cuenta de partida (octubre 2026): **CUSTODIA 19.897 · PARA DEVOLUCIÓN 231 · HISTORIAL BAJAS 86 · incidencias 44 · GLOBAL 20.258**.
+
+## A. INICIO y cifras de partida
+| # | Qué haces | Resultado esperado |
+|---|---|---|
+| A1 | Mira las tarjetas | EN CUSTODIA **19.897** · **$ 3.339.498.249.334** · POR ARQUEAR 0 · INCIDENCIAS 44 · BASE GLOBAL 20.258 |
+| A2 | Línea de cuadratura | `20.258 = 19.897 en CUSTODIA + 231 para devolución + 0 por arquear + 44 incidencias (+ 86 salidas registradas)` y **CUADRA** en verde |
+| A3 | Abre **PARA DEVOLUCIÓN** | 231 filas, ordenadas por RUT (primero 7.196.662, 7.239.753…); mira el folio **802265** (N° 2416, DUNAMIS SPA, observación «Endosada para devolución») |
+| A4 | Abre **HISTORIAL BAJAS** | 86 filas nuevas al final: 28 con motivo **COBRO** (19 con «Sin fecha registrada») y 58 **DEVOLUCIÓN** |
+| A5 | **BUSCAR FOLIO** → `802265` | Dice que está en **PARA DEVOLUCIÓN** |
+
+## B. REGISTRAR — llegó un correo
+Desde INICIO → **REGISTRAR (llegó un correo)**.
+
+| # | Qué haces | Resultado esperado |
+|---|---|---|
+| B1 | Tipo **DEVOLUCIÓN** · N° **2999** · fecha de hoy · folio **647420** (de CUSTODIA) → **REVISAR** | Resultado **OK**; «Qué pasará»: pasa a PARA DEVOLUCIÓN. Nada se guardó (CUSTODIA sigue en 19.897) |
+| B2 | **REGISTRAR LOS OK** → Confirmar | CUSTODIA **19.896** · PARA DEVOLUCIÓN **232** (la fila nueva queda en su RUT 92.264.000-9, con N° 2999, tipo DEVOLUCIÓN) · INICIO sigue en **CUADRA** (19.896 + 232 + 0 + 44) |
+| B3 | Tipo **COBRO** · fecha de hoy · folio **647396** → registrar | CUSTODIA **19.895** · HISTORIAL BAJAS 87 (motivo **COBRO**, obs. «ENVIADA A COBRO…») · PARA DEVOLUCIÓN no cambia |
+| B4 | Tipo **OTROS** · fecha de hoy · un folio de CUSTODIA **sin** Observación → REVISAR | **ERROR**: «En OTROS escribe la observación (qué se solicitó)». Escribe una y repite: OK (no lo registres, o anótalo en tu tabla de control) |
+| B5 | Tipo **DEVOLUCIÓN** con **999999** (no existe) y el folio **647420** otra vez (ya está PARA DEVOLUCIÓN) | Ambos **ERROR**: «no está en CUSTODIA ni en el historial: revisa el número» y «ya está PARA DEVOLUCIÓN (fuera de custodia)»; quedan en la hoja con su motivo. También prueba el folio **647396** (ya salió por cobro): «ya salió de custodia… usa REINGRESO» |
+| B6 | Tipo **PRÓRROGA** · N° y fecha · Folio nuevo **823715** en A y un folio antiguo de CUSTODIA (cualquiera) en «Reemplaza a» (B) | OK; el **antiguo** sale ahora a PARA DEVOLUCIÓN («Reemplazada por el folio 823715»): CUSTODIA **19.894** · PARA DEVOLUCIÓN **233**; el **nuevo** queda para entrar a CUSTODIA al CERRAR MES |
+| B7 | Tipo **INGRESO** · N° y fecha · folio **823714** | OK/AVISO (no es ERROR); queda *Ingresado*; CUSTODIA **no** cambia (19.894) hasta CERRAR MES |
+| B8 | Tipo **REINGRESO** · folio **647420** | Vuelve a CUSTODIA en el acto y sale de PARA DEVOLUCIÓN: CUSTODIA **19.895** · PARA DEVOLUCIÓN **232** · HISTORIAL **87** |
+| B9 | **MOVIMIENTOS** | Contadores del mes coherentes con lo anterior; filas aplicadas con «aplicado al registrar»; **ANULAR FILA** en una fila cerrada dice que no se puede |
+
+## C. ENTREGAR — viene un cliente
+| # | Qué haces | Resultado esperado |
+|---|---|---|
+| C1 | En INICIO escribe el RUT **7.239.753-3** en la caja amarilla y **BUSCAR** | Abre ENTREGAR con **1 boleta** (folio 803765, N° 2558, JULIO LIZANA ALVAREZ) ya marcada **SÍ** |
+| C2 | Anota nombre y RUT de quien retira, «en calidad de» **Apoderado**, fecha de hoy → **REGISTRAR ENTREGA** → Confirmar | Pide **imprimir comprobante** (Carta vertical, con firmas). La boleta **sale de PARA DEVOLUCIÓN** (232 → **231**) y aparece en HISTORIAL BAJAS (87 → **88**; motivo DEVOLUCIÓN, quién retiró, en calidad de, N° 2558) |
+| C3 | **REIMPRIMIR COMPROBANTE** | Repite el comprobante de la entrega anterior |
+| C4 | Escribe el RUT **96.722.460-K** (METROGAS S.A.) | **53 boletas**, todas **SÍ** (N° 2446). Cambia 2 a **NO** y registra: salen 51 (PARA DEVOLUCIÓN **180** · HISTORIAL **139**); las 2 quedan PARA DEVOLUCIÓN |
+| C5 | Busca por el **N° 2416** y por el folio **785011** | Cada búsqueda trae lo que corresponde |
+| C6 | Con la ENTREGAR vacía presiona **REGISTRAR ENTREGA** | Avisa que falta buscar/anotar quién retira; no registra nada |
+| C7 | **VER TODAS (PARA DEVOLUCIÓN)** | Lista todo lo que espera retiro, con SÍ marcado |
+
+## D. Informes
+1. INICIO → **INFORMES**: los 8 bloques. De partida: en custodia por producto **19.897** en total (11.222 + 1.297 + 882 + 86 + 4.544 + 0 + 659 + 1.207); vencimientos (corte 31-10-2026): vencidas **10.786**, ≤30 d **167**, 31–60 **792**, 61–90 **415**, 91–180 **1.133**, >180 **6.604**; salidas históricas: DEVOLUCIÓN **58**, COBRO **28**.
+2. **ACTUALIZAR INFORMES** tras las pruebas B y C: las cifras de «Situación hoy» deben coincidir con las tarjetas de INICIO.
+3. **IMPRIMIR**: vista previa horizontal, o PDF en Documentos si no hay impresora.
+
+## E. Fin de mes (noviembre real)
+1. **1 · CARGAR GLOBAL DEL MES** con el Excel de noviembre (período «Noviembre 2026»). Referencia del cruce anterior: GLOBAL 20.351 = 19.798 + **553 por arquear**. En esta v6.0 los totales cambian según lo ya devuelto/cobrado: lo importante es que **CUADRA**.
+2. **2 · ARQUEAR**, **3 · CONSOLIDAR**, **4 · REVISAR BAJAS** y **5 · CERRAR MES**: los ingresos registrados (B7) entran a CUSTODIA con los datos de la GLOBAL; INFORMES guarda la **foto mensual** (bloque 8).
+
+## F. Qué no debe ocurrir
+- Ningún «ERROR · v6.0» ni cuadro de reparación al abrir.
+- Una boleta en **dos hojas a la vez** (usa BUSCAR FOLIO: siempre una sola).
+- Que INICIO deje de decir **CUADRA** sin que haya incidencias o un cruce pendiente.
+- Modificar la GLOBAL (nunca se toca) o escribir a mano en la bitácora.
+- Un monto o una fecha que no vengan de las planillas (los cobros sin fecha dicen «Sin fecha registrada»).
+
+> **Tabla de control si sigues B y C en este orden:** (CUSTODIA · PARA DEVOLUCIÓN · HISTORIAL) → inicio 19.897 · 231 · 86 → B2 19.896 · 232 · 86 → B3 19.895 · 232 · 87 → B6 19.894 · 233 · 87 → B8 19.895 · 232 · 87 → C2 19.895 · 231 · 88 → C4 19.895 · 180 · 139. Si cambias el orden, los valores se mueven igual: lo que **siempre** debe sumar lo mismo es CUSTODIA + PARA DEVOLUCIÓN + HISTORIAL BAJAS (= 20.214, la CUSTODIA original de octubre, más lo que ingreses con INGRESO).

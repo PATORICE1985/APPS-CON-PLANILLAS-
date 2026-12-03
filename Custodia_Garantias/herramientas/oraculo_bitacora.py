@@ -1,4 +1,7 @@
-"""Oráculo de la bitácora (v3.0): reproduce en Python, de forma independiente de Excel, las reglas de AnalizarBitacora
+"""NOTA v6.0: este oráculo reproduce el modelo de las v3.0–v5.0 (los movimientos esperan a CERRAR MES). En la v6.0 las salidas se aplican al registrar
+(DEVOLUCIÓN → PARA DEVOLUCIÓN, COBRO/OTROS → HISTORIAL BAJAS) y no se actualizó aquí; los valores esperados de la v6.0 están en salida/PRUEBAS_V6.md.
+
+Oráculo de la bitácora (v3.0): reproduce en Python, de forma independiente de Excel, las reglas de AnalizarBitacora
 (estados de cada folio) y su efecto en el cruce del arqueo (POR ARQUEAR / BAJAS). Sirve para dos cosas:
   1) comprobar las reglas con datos reales (CUSTODIA de octubre + GLOBAL de noviembre + folios de los correos de Garantías);
   2) generar los valores esperados del protocolo de pruebas en Excel (PRUEBAS_V4.md).

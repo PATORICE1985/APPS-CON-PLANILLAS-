@@ -2,24 +2,25 @@ Attribute VB_Name = "modCustodia"
 Option Explicit
 '==============================================================================
 ' CONTROL DE CUSTODIA DE GARANTÍAS · Tesorería SERVIU Metropolitano
-' Versión 5.0
+' Versión 6.0
 '------------------------------------------------------------------------------
-' DÍA A DÍA (v5.0): REGISTRAR (llegó un correo de Garantías: ingreso, devolución, cobro, prórroga, reingreso) y ENTREGAR (viene un
-'   cliente a retirar) agregan filas a la bitácora (hoja MOVIMIENTOS, solo lectura). CUSTODIA NO se toca durante el mes.
-'   ResumenMes: la cuenta del mes.
+' DÍA A DÍA (v6.0): REGISTRAR (llegó un correo de Garantías: ingreso, devolución, cobro, prórroga, reingreso, otros) mueve de inmediato lo que
+'   SALE de custodia (DEVOLUCIÓN -> hoja PARA DEVOLUCIÓN; COBRO / OTROS -> HISTORIAL BAJAS) y deja para CERRAR MES lo que ENTRA.
+'   ENTREGAR (viene un cliente): busca por RUT en PARA DEVOLUCIÓN, registra quién retira y pasa las boletas al HISTORIAL BAJAS (comprobante imprimible).
+'   INFORMES: cifras de la custodia (por producto, vencimientos, salidas, mayores) e histórico mensual.
 ' FIN DE MES (botones de la portada):
 '   1) CargarGlobal      : importa la BASE GLOBAL de Contabilidad y la cruza por folio contra CUSTODIA y la bitácora;
 '                          arma POR ARQUEAR y BAJAS solo con lo que la bitácora NO explica.
 '   2) Arqueo físico     : en POR ARQUEAR se marca la columna RESULTADO (ENCONTRADO / NO ENCONTRADO).
 '   3) ConsolidarArqueo  : ENCONTRADO -> se agrega a CUSTODIA; NO ENCONTRADO -> queda en INCIDENCIAS.
 '   4) ProcesarBajas     : en BAJAS se elige el motivo de lo que la bitácora no explica y pasa a HISTORIAL BAJAS.
-'   5) CerrarMes         : aplica a CUSTODIA / HISTORIAL BAJAS los movimientos firmes de la bitácora y archiva sus filas.
+'   5) CerrarMes         : aplica a CUSTODIA los ingresos, reingresos y prórrogas firmes de la bitácora, archiva sus filas y guarda el histórico mensual.
 '   +) ImprimirPorArquear: lista de arqueo físico lista para imprimir (Carta horizontal).
 '
 ' Reglas de oro
 '   - La GLOBAL nunca se modifica: solo se usa para cruzar.
 '   - El cruce es SIEMPRE por folio normalizado (647420 = "647420" = " 0647420 ").
-'   - CUSTODIA solo cambia con ConsolidarArqueo, ProcesarBajas y CerrarMes (nunca al registrar un movimiento).
+'   - CUSTODIA = lo que hay en las cajas fuertes: sale al registrar el correo (devolución, cobro, otros, prórroga) y entra con CerrarMes o ConsolidarArqueo.
 '   - Antes de cargar, consolidar o dar de baja se guarda un respaldo en la
 '     carpeta "Respaldos" (junto al archivo). Si el respaldo falla, NO se sigue.
 '
@@ -33,7 +34,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "5.0"
+Public Const VERSION_MACRO As String = "6.0"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -101,6 +102,24 @@ Private Const NC_INC As Long = 21
 Private Const NC_BAJ As Long = 22
 Private Const NC_HIST As Long = 23
 Private Const NC_MOV As Long = 15
+Private Const H_PDEV As String = "PARA DEVOLUCIÓN"   ' hoja: boletas fuera de custodia, esperando al cliente (archivadores por RUT)
+Private Const H_INF As String = "INFORMES"          ' hoja: cifras e indicadores
+Private Const NC_PDEV As Long = 24                  ' PARA DEVOLUCIÓN: A:T = igual que CUSTODIA · U N° devolución · V Tipo · W Fecha del correo · X Observación
+Private Const C_PD_NDEV As Long = 21
+Private Const C_PD_TIPO As Long = 22
+Private Const C_PD_FECHA As Long = 23
+Private Const C_PD_OBS As Long = 24
+Private Const V_CALIDAD As String = "H6"           ' ENTREGAR: en calidad de (titular / representante / apoderado)
+Private Const K_RUT As String = "H4"               ' INICIO: RUT (o folio) del cliente que viene a retirar (celda amarilla de la barra superior)
+Private Const INF_HOY As Long = 7                   ' INFORMES: primera fila de cada tabla
+Private Const INF_PROD As Long = 17
+Private Const INF_VENC As Long = 29
+Private Const INF_MOT As Long = 39
+Private Const INF_EMI As Long = 48
+Private Const INF_DEU As Long = 61
+Private Const INF_RUT As Long = 74
+Private Const INF_HIS As Long = 87
+Private Const INF_HIS_N As Long = 24                ' filas del histórico mensual
 Private Const MOV_CAB As Long = 9                   ' MOVIMIENTOS (bitácora de solo lectura): fila de encabezados
 Private Const MOV_INI As Long = 10                  '              primera fila de la bitácora
 Private Const MOV_CNT As Long = 6                   '              fila de los contadores del mes
@@ -159,18 +178,17 @@ Private Const FILAS_AVISO_IMPRESION As Long = 1000          ' sobre esta cantida
 ' --- Bitácora: estados de un folio, textos y resultados del motor (AnalizarBitacora)
 Private Const E_EN As String = "EN"                ' en CUSTODIA, sin movimientos
 Private Const E_NUEVO As String = "NUEVO"          ' ingresado en la bitácora (aún no está en CUSTODIA)
-Private Const E_PEND As String = "PEND"            ' salida pedida: el documento sigue en la caja
-Private Const E_FUERA As String = "FUERA"          ' retirado (con fecha, nombre y RUT)
-Private Const E_ADJ As String = "ADJ"              ' antiguo de una prórroga: queda archivado adjunto al nuevo
+Private Const E_PDEV As String = "PDEV"            ' PARA DEVOLUCIÓN: fuera de custodia, esperando al cliente
+Private Const E_SALIO As String = "SALIO"          ' salió de custodia en esta lista (cobro u otros)
 Private Const E_REING As String = "REING"          ' vuelve a custodia desde el historial
 Private Const E_HIST As String = "HIST"            ' salió antes (está en HISTORIAL BAJAS)
 Private Const E_NO As String = "NO"                ' no se conoce
-Private Const ESTADO_PEND As String = "Pendiente de retiro"
+Private Const ESTADO_PEND As String = "Para devolución"
 Private Const ESTADO_RET As String = "Retirada"
 Private mN As Long                                 ' filas leídas de MOVIMIENTOS
 Private mA As Variant                              ' contenido de MOVIMIENTOS (A:O)
 Private mRes() As Variant                          ' resultados que van a las columnas K:N
-Private mAcc() As String                           ' qué hará CERRAR MES con cada fila (ADD, OUT, PRO, PRL, READD, NADA, ANULADA)
+Private mAcc() As String                           ' qué hace la planilla con cada fila (ADD, READD, PRO al cerrar el mes; PDEV, COBR, OTRO, BACKP, PRL al registrar)
 Private mFecha() As Double                         ' fecha del documento de cada fila
 Private mFol() As String                           ' folio normalizado de cada fila
 Private mAnt() As String                           ' folio antiguo (prórroga)
@@ -181,11 +199,14 @@ Private mHer() As Boolean                          ' datos que la fila heredó de
 Private mEF As Object                              ' folio -> estado final dentro de la bitácora (solo filas válidas y abiertas)
 Private mBase As Object                            ' folio -> estado inicial (EN / HIST / NO)
 Private mFF As Object                              ' folio -> fecha del movimiento que lo dejó en su estado final
+Private mdP As Object                              ' folios que están en la hoja PARA DEVOLUCIÓN
 Private mSalFila As Object                         ' folio -> fila de la bitácora con su salida (pendiente, retirada o adjunta)
 Private mNIng As Long, mNSal As Long, mNPro As Long, mNRei As Long, mNPend As Long, mNRet As Long
 Private mNErr As Long, mNAb As Long, mNCerr As Long
 Private mMovOk As Long, mMovRev As Long, mMovEsp As Long    ' resultado frente a la GLOBAL
-Private mExplIng As Long, mExplSal As Long         ' lo que la bitácora explicó en el último cruce (ingresos / salidas)
+Private mExplIng As Long, mExplSal As Long, mExplPd As Long   ' lo que la bitácora y PARA DEVOLUCIÓN explicaron en el último cruce
+Private cN As Long, cRetira As String, cRRut As String, cCalidad As String, cFecha As Double   ' comprobante de la última entrega
+Private cFolio() As String, cDoc() As String, cNdev() As String, cMonto() As Double
 Private mNH As Long                                ' filas reales de MOVIMIENTOS que leyó el motor (sin las de prueba)
 Private mExtra As Variant                          ' filas de prueba (A:J) que el motor suma al final sin escribirlas en la hoja
 Private mNE As Long                                ' cuántas filas de prueba hay (el motor las usa una sola vez)
@@ -419,6 +440,7 @@ Public Sub CargarGlobal()
         "Cruce por folio contra CUSTODIA:" & vbCrLf & _
         "   • Ya en custodia: " & FmtMiles(nOk) & vbCrLf & _
         IIf(mExplIng > 0, "   • Ingresos explicados por la bitácora (no hay que buscarlos): " & mExplIng & vbCrLf, "") & _
+        IIf(mExplPd > 0, "   • PARA DEVOLUCIÓN que Contabilidad aún informa (no hay que buscarlas): " & mExplPd & vbCrLf, "") & _
         IIf(nSal > 0, "   • Salidas ya registradas que Contabilidad aún informa: " & nSal & vbCrLf, "") & _
         "   • POR ARQUEAR: " & FmtMiles(nArq) & vbCrLf & _
         "        - incidencias de meses anteriores: " & FmtMiles(nPrev) & vbCrLf & _
@@ -783,7 +805,7 @@ Public Sub BuscarFolio()
         Exit Sub
     End If
 
-    hojas = Array(H_CUST, H_ARQ, H_INC, H_BAJ, H_GLOBAL, H_HIST)
+    hojas = Array(H_CUST, H_PDEV, H_ARQ, H_INC, H_BAJ, H_GLOBAL, H_HIST)
     For i = 0 To UBound(hojas)
         etapa = "buscando en " & hojas(i)
         Set ws = Hoja(CStr(hojas(i)))
@@ -1092,17 +1114,20 @@ Private Function EscHF(ByVal s As String) As String
 End Function
 
 '==============================================================================
-' DÍA A DÍA · BITÁCORA DE MOVIMIENTOS (hoja MOVIMIENTOS)
-' Cada correo de Garantías se anota en una fila: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTRA SALIDA.
-' CUSTODIA NO se toca durante el mes: la bitácora solo registra, revisa y explica. CERRAR MES (paso 5 de la
-' portada) aplica los movimientos firmes a CUSTODIA / HISTORIAL BAJAS y archiva las filas.
-' La hoja se revisa completa cada vez (no guarda estados ocultos): corregir = editar o borrar la fila.
+' DÍA A DÍA · BITÁCORA DE MOVIMIENTOS (hoja MOVIMIENTOS) · v6.0
+' Cada correo de Garantías se anota en una fila: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS.
+'   Lo que SALE de custodia se aplica de inmediato al registrar el correo:
+'     DEVOLUCIÓN -> hoja PARA DEVOLUCIÓN (fuera de las cajas, esperando al cliente) · COBRO / OTROS -> HISTORIAL BAJAS
+'     PRÓRROGA   -> el antiguo pasa a PARA DEVOLUCIÓN; el nuevo entra con CERRAR MES · REINGRESO desde PARA DEVOLUCIÓN -> vuelve a CUSTODIA
+'   Lo que ENTRA (ingresos, prórroga nueva, reingreso desde el historial) espera a CERRAR MES: sus datos vienen de la GLOBAL.
+' Así CUSTODIA es siempre lo que hay en las cajas fuertes. Las filas ya aplicadas quedan cerradas (bloqueadas) en la bitácora.
+' La hoja se revisa completa cada vez (no guarda estados ocultos): corregir = editar o borrar una fila abierta.
 '
 ' Estados de un folio dentro de la bitácora:
 '   EN      en CUSTODIA, sin movimientos          NUEVO  ingresado en la bitácora (aún no está en CUSTODIA)
-'   PEND    salida pedida, sigue en la caja       FUERA  retirado (con fecha, nombre y RUT)
-'   ADJ     antiguo de una prórroga (adjunto)     REING  vuelve a custodia desde el historial
-'   HIST    salió antes (HISTORIAL BAJAS)         NO     no se conoce
+'   PDEV    PARA DEVOLUCIÓN (fuera de custodia)   SALIO  salió en esta lista (cobro / otros)
+'   REING   vuelve a custodia desde el historial  HIST   salió antes (HISTORIAL BAJAS)
+'   NO      no se conoce
 '==============================================================================
 Public Sub RegistrarMovimientos()
     Dim etapa As String, msgErr As String, numErr As Long, cuerpo As String, primeraErr As Long, r As Long
@@ -1111,7 +1136,7 @@ Public Sub RegistrarMovimientos()
     AnalizarBitacora
     If mNAb = 0 Then
         Msj "No hay movimientos abiertos en la hoja MOVIMIENTOS." & vbCrLf & vbCrLf & _
-            "Registra cada correo de Garantías en la hoja REGISTRAR (o una entrega en ENTREGAR).", vbInformation, TIT
+            "Registra cada correo de Garantías en la hoja REGISTRAR.", vbInformation, TIT
         Exit Sub
     End If
     etapa = "escribiendo el resultado en la hoja"
@@ -1124,13 +1149,12 @@ Public Sub RegistrarMovimientos()
         End If
     Next r
     cuerpo = "Revisé " & mNAb & " fila(s) abiertas:" & vbCrLf & vbCrLf & _
-          "   • Correctas: " & (mNAb - mNErr) & "  (ingresos " & mNIng & " · salidas " & mNSal & " · prórrogas " & mNPro & " · reingresos " & mNRei & ")" & vbCrLf & _
-          "   • Con error: " & mNErr & IIf(mNErr > 0, "  (mira la columna Aviso: dice qué corregir)", "") & vbCrLf & _
-          "   • Pendientes de retiro (siguen en la caja): " & mNPend & vbCrLf
+          "   • Correctas: " & (mNAb - mNErr) & "  (ingresos " & mNIng & " · reingresos " & mNRei & " · prórrogas " & mNPro & ")" & vbCrLf & _
+          "   • Con error: " & mNErr & IIf(mNErr > 0, "  (mira la columna Aviso: dice qué corregir)", "") & vbCrLf
     If mMovOk + mMovRev + mMovEsp > 0 Then
         cuerpo = cuerpo & vbCrLf & "Frente a la GLOBAL cargada: " & mMovOk & " OK · " & mMovRev & " por revisar · " & mMovEsp & " esperados (posteriores al corte)" & vbCrLf
     End If
-    cuerpo = cuerpo & vbCrLf & "CUSTODIA no se modificó: los movimientos se aplican con CERRAR MES (paso 5)."
+    cuerpo = cuerpo & vbCrLf & "Los ingresos, reingresos y prórrogas entran a CUSTODIA con CERRAR MES. Las devoluciones, cobros y otros ya salieron al registrarlos."
     Msj cuerpo, IIf(mNErr > 0, vbExclamation, vbInformation), "Movimientos revisados · v" & VERSION_MACRO
     If primeraErr > 0 Then Application.Goto Hoja(H_MOV).Cells(primeraErr, M_FOLIO), True
     Exit Sub
@@ -1154,7 +1178,7 @@ Private Function TipoCanon(ByVal v As Variant) As String
         Case "COBRO": TipoCanon = "COBRO"
         Case "PRORROGA": TipoCanon = "PRORROGA"
         Case "REINGRESO": TipoCanon = "REINGRESO"
-        Case "OTRA SALIDA", "OTRA", "OTRO": TipoCanon = "OTRA"
+        Case "OTROS", "OTRA SALIDA", "OTRA", "OTRO": TipoCanon = "OTRA"
     End Select
 End Function
 
@@ -1165,7 +1189,7 @@ Private Function TipoTxt(ByVal t As String) As String
         Case "COBRO": TipoTxt = "Cobro"
         Case "PRORROGA": TipoTxt = "Prórroga"
         Case "REINGRESO": TipoTxt = "Reingreso"
-        Case Else: TipoTxt = "Otra salida"
+        Case Else: TipoTxt = "Otros"
     End Select
 End Function
 
@@ -1234,7 +1258,26 @@ Private Function TextoSalidaHist(ByVal k As String, dH As Object, wsH As Workshe
     Dim fila As Long
     If Not dH.Exists(k) Then Exit Function
     fila = CLng(dH(k)) + FILA_INI - 1
-    TextoSalidaHist = " (salió el " & Format(Num(wsH.Cells(fila, C_HIST_FBAJA).Value2), "dd-mm-yyyy") & ", motivo " & Txt(wsH.Cells(fila, C_HIST_MOTIVO).Value2) & ")"
+    If Num(wsH.Cells(fila, C_HIST_FBAJA).Value2) > 0 Then
+        TextoSalidaHist = " (salió el " & Format(Num(wsH.Cells(fila, C_HIST_FBAJA).Value2), "dd-mm-yyyy") & ", motivo " & Txt(wsH.Cells(fila, C_HIST_MOTIVO).Value2) & ")"
+    Else
+        TextoSalidaHist = " (salió sin fecha registrada, motivo " & Txt(wsH.Cells(fila, C_HIST_MOTIVO).Value2) & ")"
+    End If
+End Function
+
+' Folio nuevo por el que fue reemplazado el antiguo de una prórroga que ya está PARA DEVOLUCIÓN ("" si no corresponde)
+Private Function PdevReemplazadoPor(ByVal kr As String) As String
+    Dim obs As String, pre As String, p As Long, q As Long
+    On Error GoTo Fin
+    If Not mdP.Exists(kr) Then Exit Function
+    obs = Txt(Hoja(H_PDEV).Cells(CLng(mdP(kr)) + FILA_INI - 1, C_PD_OBS).Value2)
+    pre = "Reemplazada por el folio "
+    If Left$(obs, Len(pre)) <> pre Then Exit Function
+    p = Len(pre) + 1
+    q = InStr(p, obs, " ")
+    If q = 0 Then q = Len(obs) + 1
+    PdevReemplazadoPor = Mid$(obs, p, q - p)
+Fin:
 End Function
 
 ' Estado del folio en este momento del recorrido de la bitácora
@@ -1243,6 +1286,8 @@ Private Function EstadoDe(ByVal k As String, dC As Object, dH As Object) As Stri
         EstadoDe = CStr(mEF(k))
     ElseIf dC.Exists(k) Then
         EstadoDe = E_EN
+    ElseIf mdP.Exists(k) Then
+        EstadoDe = E_PDEV
     ElseIf dH.Exists(k) Then
         EstadoDe = E_HIST
     Else
@@ -1255,6 +1300,8 @@ Private Sub Tocar(ByVal k As String, dC As Object, dH As Object)
     If mBase.Exists(k) Then Exit Sub
     If dC.Exists(k) Then
         mBase.Add k, E_EN
+    ElseIf mdP.Exists(k) Then
+        mBase.Add k, E_PDEV
     ElseIf dH.Exists(k) Then
         mBase.Add k, E_HIST
     Else
@@ -1309,10 +1356,11 @@ Private Sub AnalizarBitacora()
     Dim k As String, kr As String, tipo As String, e As String, aviso As String, est As String, glo As String, falta As String
     Dim cur As String, cur2 As String, nuevoEst As String, accion As String, rutF As String, glo2 As String
     Dim f As Double, fr As Double, ok As Boolean, hoy As Double, corte As Double, hayG As Boolean
-    Dim nE As Long, nH As Long, aux() As Variant, vH As Variant, rr As Long, cc As Long
+    Dim nE As Long, nH As Long, aux() As Variant, vH As Variant, rr As Long, cc As Long, yaFuera As Boolean
 
     nE = mNE: mNE = 0                                        ' las filas de prueba (REGISTRAR) se usan una sola vez
     Set mEF = NuevoDic(): Set mBase = NuevoDic(): Set mFF = NuevoDic()
+    Set mdP = DicFolios(Hoja(H_PDEV))                        ' folios PARA DEVOLUCIÓN (fuera de custodia, esperando al cliente)
     Set dSal = NuevoDic(): Set dIng = NuevoDic()
     Set mSalFila = dSal                                      ' folio -> fila de la bitácora con su salida (la usan el formulario y la ventanilla)
     mNIng = 0: mNSal = 0: mNPro = 0: mNRei = 0: mNPend = 0: mNRet = 0: mNErr = 0: mNAb = 0: mNCerr = 0
@@ -1368,7 +1416,7 @@ Private Sub AnalizarBitacora()
             k = KeyFolio(mA(r, M_FOLIO))
             kr = ""
             If tipo = "" Then
-                e = "Falta el Tipo o no es de la lista (INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO, OTRA SALIDA)."
+                e = "Falta el Tipo o no es de la lista (INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO, OTROS)."
             ElseIf Not EsFolioNumerico(k) Then
                 e = "Falta el Folio o no es un número."
             End If
@@ -1384,7 +1432,7 @@ Private Sub AnalizarBitacora()
                 If (tipo = "INGRESO" Or tipo = "DEVOLUCION" Or tipo = "PRORROGA") And Txt(mA(r, M_NDOC)) = "" Then
                     e = "Falta el N° de documento de Garantías (viene en el correo)."
                 ElseIf tipo = "OTRA" And Txt(mA(r, M_OBS)) = "" Then
-                    e = "En OTRA SALIDA escribe el motivo en Observación."
+                    e = "En OTROS escribe la observación (qué se solicitó)."
                 End If
             End If
             If e = "" And tipo = "PRORROGA" Then
@@ -1407,66 +1455,47 @@ Private Sub AnalizarBitacora()
                             nuevoEst = E_NUEVO: accion = "ADD": est = "Ingresado"
                         Case E_NUEVO, E_REING
                             e = "Este folio ya está registrado como ingreso (fila " & CStr(dIng(k)) & ")."
-                        Case E_EN, E_PEND
+                        Case E_EN
                             e = "Este folio ya está en CUSTODIA."
+                        Case E_PDEV
+                            e = "Este folio está PARA DEVOLUCIÓN (fuera de custodia). Si volvió a las cajas, usa REINGRESO."
+                        Case E_SALIO
+                            e = "Este folio salió de custodia en esta misma lista."
                         Case Else
                             e = "Este folio ya salió de custodia" & TextoSalidaHist(k, dH, wsH) & ". Si volvió, usa REINGRESO."
                     End Select
 
                 Case "DEVOLUCION", "COBRO", "OTRA"
                     Select Case cur
-                        Case E_EN, E_NUEVO, E_REING
-                            nF = 0: falta = ""
-                            If Txt(mA(r, M_FRETIRO)) <> "" Then nF = nF + 1 Else falta = "fecha"
-                            If Txt(mA(r, M_RETIRA)) <> "" Then nF = nF + 1 Else falta = falta & IIf(falta = "", "", ", ") & "nombre"
-                            If Txt(mA(r, M_RETIRARUT)) <> "" Then nF = nF + 1 Else falta = falta & IIf(falta = "", "", ", ") & "RUT"
-                            If Txt(mA(r, M_RUTCORREO)) <> "" Then
-                                rutF = RutDeFolio(k, dC, dG, wsC, wsG)
-                                If rutF <> "" And RutPlano(mA(r, M_RUTCORREO)) <> rutF Then
-                                    e = "El RUT del correo no coincide con el del folio (" & rutF & "): revisa que sea la boleta correcta. Si se entrega a otra persona (endoso), borra el RUT del correo y explícalo en Observación."
-                                End If
-                            End If
-                            If e = "" Then
-                                If nF = 0 Then
-                                    nuevoEst = E_PEND: accion = "": est = ESTADO_PEND
-                                ElseIf nF < 3 Then
-                                    e = "Para marcarla retirada falta: " & falta & " (si aún no la retiran, deja los tres datos vacíos)."
-                                Else
-                                    fr = AFecha(mA(r, M_FRETIRO), ok)
-                                    If Not ok Then
-                                        e = "La fecha de retiro no es válida."
-                                    ElseIf fr > hoy Then
-                                        e = "La fecha de retiro está en el futuro: revísala."
-                                    Else
-                                        nuevoEst = E_FUERA: accion = "OUT": est = ESTADO_RET
-                                        If fr < f Then aviso = "La fecha de retiro es anterior a la del documento: revísala."
-                                        If Not RutValido(RutPlano(mA(r, M_RETIRARUT))) Then
-                                            aviso = aviso & IIf(aviso = "", "", " ") & "El RUT de quien retira no tiene un dígito verificador válido: revísalo."
-                                        End If
-                                    End If
-                                End If
-                            End If
-                        Case E_PEND
-                            e = "Este folio ya tiene una salida registrada (fila " & CStr(dSal(k)) & ") que aún no se retira."
+                        Case E_EN
+                            Select Case tipo
+                                Case "DEVOLUCION": nuevoEst = E_PDEV: accion = "PDEV": est = ESTADO_PEND
+                                Case "COBRO": nuevoEst = E_SALIO: accion = "COBR": est = "Enviada a cobro"
+                                Case Else: nuevoEst = E_SALIO: accion = "OTRO": est = "Sale de custodia (otros)"
+                            End Select
+                        Case E_NUEVO, E_REING
+                            e = "Este folio aún no está en CUSTODIA (su ingreso se aplica con CERRAR MES): primero cierra el mes."
+                        Case E_PDEV
+                            e = "Este folio ya está PARA DEVOLUCIÓN (fuera de custodia)."
+                        Case E_SALIO
+                            e = "Este folio ya salió de custodia en esta misma lista."
                         Case E_NO
                             e = "Este folio no está en CUSTODIA ni en el historial: revisa el número."
-                        Case E_ADJ
-                            e = "Este folio quedó adjunto a una prórroga (fila " & CStr(dSal(k)) & ")."
-                        Case E_FUERA
-                            e = "Este folio ya fue retirado (fila " & CStr(dSal(k)) & "). Si volvió, usa REINGRESO."
                         Case Else
                             e = "Este folio ya salió de custodia" & TextoSalidaHist(k, dH, wsH) & ". Si volvió, usa REINGRESO."
                     End Select
 
                 Case "PRORROGA"
                     cur2 = EstadoDe(kr, dC, dH)
-                    If cur2 <> E_EN And cur2 <> E_NUEVO Then
-                        e = "El folio antiguo " & kr & " no está disponible en custodia o ya tiene otro movimiento."
+                    yaFuera = False
+                    If cur2 = E_PDEV And Not mEF.Exists(kr) Then yaFuera = (PdevReemplazadoPor(kr) = k)
+                    If cur2 <> E_EN And Not yaFuera Then
+                        e = "El folio antiguo " & kr & " no está EN CUSTODIA o ya tiene otro movimiento."
                     ElseIf cur = E_NO Then
-                        nuevoEst = E_NUEVO: accion = "PRO": est = "Prórroga: nuevo vigente, antiguo adjunto"
+                        nuevoEst = E_NUEVO: accion = "PRO": est = "Prórroga: el antiguo sale PARA DEVOLUCIÓN; el nuevo entra al cerrar el mes"
                     ElseIf cur = E_EN Or cur = E_NUEVO Then
-                        nuevoEst = cur: accion = "PRL": est = "Prórroga: nuevo vigente, antiguo adjunto"
-                        aviso = "El folio nuevo ya estaba en custodia: solo se enlaza el antiguo."
+                        nuevoEst = cur: accion = "PRL": est = "Prórroga: el antiguo sale PARA DEVOLUCIÓN"
+                        aviso = "El folio nuevo ya estaba en custodia: solo sale el antiguo."
                     Else
                         e = "El folio nuevo ya tiene otro movimiento o salió de custodia" & TextoSalidaHist(k, dH, wsH) & "."
                     End If
@@ -1474,30 +1503,21 @@ Private Sub AnalizarBitacora()
                 Case "REINGRESO"
                     Select Case cur
                         Case E_HIST
-                            nuevoEst = E_REING: accion = "READD": est = "Reingresada"
-                        Case E_FUERA
-                            nuevoEst = E_EN: accion = "NADA": est = "Reingresada"
-                            idx = CLng(dSal(k)) - MOV_INI + 1
-                            mAcc(idx) = "ANULADA": mPar(idx) = r: mPar(r) = idx
-                            mRes(idx, 1) = "Retirada · luego reingresó"
-                            mRes(idx, 4) = "Sin efecto (la salida se anuló con el reingreso)"
-                            codAnt = mCod(idx)
-                            If codAnt = 1 Then mMovOk = mMovOk - 1
-                            If codAnt = 2 Then mMovRev = mMovRev - 1
-                            If codAnt = 3 Then mMovEsp = mMovEsp - 1
-                            mCod(idx) = 0
-                            mNRet = mNRet - 1
+                            nuevoEst = E_REING: accion = "READD": est = "Reingreso (entra al cerrar el mes)"
+                        Case E_PDEV
+                            If mEF.Exists(k) Then
+                                e = "Este folio ya tiene otro movimiento en esta lista."
+                            Else
+                                nuevoEst = E_EN: accion = "BACKP": est = "Vuelve de PARA DEVOLUCIÓN a CUSTODIA"
+                            End If
+                        Case E_SALIO
+                            e = "Este folio salió de custodia en esta misma lista."
                         Case E_EN
-                            nuevoEst = E_EN: accion = "NADA": est = "Reingresada"
-                            aviso = "No había una salida registrada de este folio: se anota igual."
-                        Case E_PEND
-                            e = "Esa salida aún no se retira, así que no hay nada que reingresar (si ya no corresponde, borra esa fila)."
+                            e = "Este folio ya está EN CUSTODIA: no hay nada que reingresar."
                         Case E_NUEVO, E_REING
                             e = "Este folio ya está en custodia por un ingreso de la bitácora."
-                        Case E_ADJ
-                            e = "Este folio quedó adjunto a una prórroga: no se reingresa."
                         Case Else
-                            e = "Este folio no existe en CUSTODIA ni en el historial. Si es nuevo, usa INGRESO."
+                            e = "Este folio no existe en CUSTODIA, PARA DEVOLUCIÓN ni en el historial. Si es nuevo, usa INGRESO."
                     End Select
                 End Select
             End If
@@ -1511,11 +1531,11 @@ Private Sub AnalizarBitacora()
                 If kr <> "" Then Tocar kr, dC, dH
                 If nuevoEst <> "" Then
                     mEF(k) = nuevoEst: mFF(k) = f
-                    If nuevoEst = E_PEND Or nuevoEst = E_FUERA Then dSal(k) = filaHoja
+                    If nuevoEst = E_PDEV Or nuevoEst = E_SALIO Then dSal(k) = filaHoja
                     If nuevoEst = E_NUEVO Or nuevoEst = E_REING Then dIng(k) = filaHoja
                 End If
                 If tipo = "PRORROGA" Then
-                    mEF(kr) = E_ADJ: mFF(kr) = f: dSal(kr) = filaHoja
+                    mEF(kr) = E_PDEV: mFF(kr) = f: dSal(kr) = filaHoja
                 End If
                 mAcc(r) = accion
                 Select Case tipo
@@ -1524,8 +1544,8 @@ Private Sub AnalizarBitacora()
                     Case "REINGRESO": mNRei = mNRei + 1
                     Case Else: mNSal = mNSal + 1
                 End Select
-                If est = ESTADO_PEND Then mNPend = mNPend + 1
-                If est = ESTADO_RET Then mNRet = mNRet + 1
+                If accion = "PDEV" Or accion = "PRO" Or accion = "PRL" Then mNPend = mNPend + 1
+                If accion = "COBR" Or accion = "OTRO" Then mNRet = mNRet + 1
                 mRes(r, 1) = est: mRes(r, 2) = aviso
 
                 ' Estado frente a la GLOBAL (el folio nuevo debe estar informado; el que sale o queda adjunto, no)
@@ -1605,9 +1625,9 @@ Public Function DatosDeFolio(ByVal k As String) As String
         DatosDeFolio = "El folio debe ser un número"
         Exit Function
     End If
-    hojas = Array(H_CUST, H_GLOBAL, H_HIST)
-    sufijos = Array("", " · aún no está en CUSTODIA (datos de la GLOBAL)", " · ya salió de custodia")
-    For i = 0 To 2
+    hojas = Array(H_CUST, H_PDEV, H_GLOBAL, H_HIST)
+    sufijos = Array("", " · PARA DEVOLUCIÓN (fuera de custodia)", " · aún no está en CUSTODIA (datos de la GLOBAL)", " · ya salió de custodia")
+    For i = 0 To 3
         Set ws = Hoja(CStr(hojas(i)))
         n = NumFilas(ws)
         If n > 0 Then
@@ -1621,25 +1641,26 @@ Public Function DatosDeFolio(ByVal k As String) As String
     DatosDeFolio = TXT_NOEXISTE
 End Function
 
-' Línea de la portada y contadores de MOVIMIENTOS con el estado de la bitácora (se pintan según haya errores, por revisar o esperados)
+' Línea de la portada y contadores de MOVIMIENTOS con el estado de la bitácora (se pintan según haya errores o por revisar)
 Private Sub ActualizarLineaMov()
-    Dim wsI As Worksheet, wsV As Worksheet, s As String, rf As Long, rt As Long, gf As Long, gt As Long
+    Dim wsI As Worksheet, wsV As Worksheet, s As String, rf As Long, rt As Long, gf As Long, gt As Long, nP As Long, nC As Long
     On Error Resume Next
     Set wsI = Hoja(H_INICIO)
     Set wsV = Hoja(H_MOV)
+    nC = NumFilas(Hoja(H_CUST)): nP = NumFilas(Hoja(H_PDEV))
     If mNAb = 0 Then
-        s = "Aquí se registra el día a día: REGISTRAR cuando llega un correo de Garantías · ENTREGAR cuando un cliente viene a retirar · BITÁCORA para ver lo registrado. " & _
-            "CUSTODIA no cambia hasta CERRAR MES (paso 5)."
+        s = "Al día: nada por aplicar.   EN CUSTODIA: " & FmtMiles(nC) & "   ·   PARA DEVOLUCIÓN: " & FmtMiles(nP)
     Else
-        s = "Movimientos abiertos: " & mNIng & " ingreso(s) · " & mNSal & " salida(s) (" & mNPend & " pendientes de retiro) · " & _
-            mNPro & " prórroga(s) · " & mNRei & " reingreso(s)" & IIf(mNErr > 0, "   |   ATENCIÓN: " & mNErr & " con error", "") & _
-            IIf(mMovOk + mMovRev + mMovEsp > 0, "   |   frente a la GLOBAL: " & mMovOk & " OK · " & mMovRev & " por revisar · " & mMovEsp & " esperados", "")
+        s = "Por aplicar con CERRAR MES: " & mNIng & " ingreso(s) · " & mNRei & " reingreso(s) · " & mNPro & " prórroga(s)" & _
+            IIf(mNErr > 0, "   |   ATENCIÓN: " & mNErr & " con error", "") & _
+            IIf(mMovOk + mMovRev + mMovEsp > 0, "   |   frente a la GLOBAL: " & mMovOk & " OK · " & mMovRev & " por revisar · " & mMovEsp & " esperados", "") & _
+            "   |   EN CUSTODIA: " & FmtMiles(nC) & " · PARA DEVOLUCIÓN: " & FmtMiles(nP)
     End If
     If mNAb = 0 Then
         rf = RGB(247, 249, 252): rt = RGB(31, 56, 100)
     ElseIf mNErr > 0 Or mMovRev > 0 Then
         rf = RGB(252, 228, 228): rt = RGB(156, 0, 6)
-    ElseIf mMovEsp > 0 Or mNPend > 0 Then
+    ElseIf mMovEsp > 0 Then
         rf = RGB(255, 242, 204): rt = RGB(156, 87, 0)
     Else
         rf = RGB(226, 239, 218): rt = RGB(55, 86, 35)
@@ -1652,19 +1673,19 @@ Private Sub ActualizarLineaMov()
     End With
     Proteger wsI
     Desproteger wsV                                      ' contadores y línea de estado de la bitácora
-    wsV.Range("A" & MOV_CNT & ":J" & MOV_CNT).Value2 = Array(mNIng, mNPend, mNRet, mNPro, mNRei, mNErr, mMovOk, mMovRev, mMovEsp, mNAb)
+    wsV.Range("A" & MOV_CNT & ":J" & MOV_CNT).Value2 = Array(mNIng, mNRei, mNPro, mNErr, mMovOk, mMovRev, mMovEsp, mNAb, nP, nC)
     If mNErr > 0 Then
         gf = RGB(255, 199, 206): gt = RGB(156, 0, 6)
     Else
         gf = RGB(226, 239, 218): gt = RGB(55, 86, 35)
     End If
-    wsV.Range("F" & MOV_CNT).Interior.Color = gf: wsV.Range("F" & MOV_CNT).Font.Color = gt
+    wsV.Range("D" & MOV_CNT).Interior.Color = gf: wsV.Range("D" & MOV_CNT).Font.Color = gt
     If mMovRev > 0 Then
         gf = RGB(255, 199, 206): gt = RGB(156, 0, 6)
     Else
         gf = RGB(226, 239, 218): gt = RGB(55, 86, 35)
     End If
-    wsV.Range("H" & MOV_CNT).Interior.Color = gf: wsV.Range("H" & MOV_CNT).Font.Color = gt
+    wsV.Range("F" & MOV_CNT).Interior.Color = gf: wsV.Range("F" & MOV_CNT).Font.Color = gt
     With wsV.Range(MOV_LINEA)
         .Value = s
         .MergeArea.Interior.Color = rf
@@ -1704,57 +1725,59 @@ Private Function AFecha(ByVal v As Variant, ByRef ok As Boolean) As Double
 End Function
 
 '==============================================================================
-' RESUMEN DEL MES (botón de la hoja MOVIMIENTOS): la cuenta completa, sin modificar nada
-'   CUSTODIA (foto del último arqueo) + ingresos + reingresos - retiradas - adjuntos = lo que hay en la caja según la bitácora
-'   y, con la GLOBAL cargada, lo que Contabilidad debería informar al corte frente a lo que informa.
+' RESUMEN (botón de la hoja MOVIMIENTOS): dónde está cada boleta hoy y cómo se compara con la GLOBAL, sin modificar nada
 '==============================================================================
 Public Sub ResumenMes()
     Dim etapa As String, msgErr As String, numErr As Long, s As String
-    Dim k As Variant, b0 As String, fin As String, f As Double, corte As Double, hayG As Boolean
-    Dim s0 As Long, nIng As Long, nRei As Long, nRet As Long, nAdj As Long, nPend As Long
-    Dim gx As Long, bx As Long, dif As Long, nG As Long, esperado As Long
+    Dim wsG As Worksheet, g As Variant, nG As Long, nC As Long, nP As Long, nH As Long, r As Long, k As String, kv As Variant
+    Dim dC As Object, dP As Object, dH As Object, dG As Object
+    Dim enC As Long, enP As Long, enB As Long, enH As Long, sinC As Long, custSinG As Long, corte As Double, hayG As Boolean
     On Error GoTo Fallo
     etapa = "revisando la bitácora"
     AnalizarBitacora
-    s0 = NumFilas(Hoja(H_CUST))
-    nG = NumFilas(Hoja(H_GLOBAL))
-    hayG = (nG > 0)
-    corte = FechaCorte()
-    For Each k In mEF.Keys
-        b0 = CStr(mBase(k)): fin = CStr(mEF(k)): f = CDbl(mFF(k))
-        If b0 = E_NO And fin = E_NUEVO Then nIng = nIng + 1
-        If b0 = E_HIST And fin = E_REING Then nRei = nRei + 1
-        If b0 = E_EN And fin = E_FUERA Then nRet = nRet + 1
-        If b0 = E_EN And fin = E_ADJ Then nAdj = nAdj + 1
-        If fin = E_PEND Then nPend = nPend + 1
-        bx = IIf(b0 = E_EN, 1, 0)
-        Select Case fin
-            Case E_NUEVO, E_REING
-                gx = IIf(f <= corte, 1, 0)
-            Case E_PEND, E_FUERA, E_ADJ
-                gx = IIf(f <= corte, 0, 1)
-            Case Else
-                gx = 1
-        End Select
-        dif = dif + gx - bx
-    Next k
-    esperado = s0 + dif
-    s = "RESUMEN DEL MES (movimientos abiertos)" & vbCrLf & vbCrLf & _
-        "   En CUSTODIA (foto del último arqueo):  " & FmtMiles(s0) & vbCrLf & _
-        "   + Ingresos:  " & nIng & "      + Reingresos:  " & nRei & vbCrLf & _
-        "   - Retiradas (devolución / cobro / otra):  " & nRet & vbCrLf & _
-        "   - Prórrogas (el antiguo queda adjunto):  " & nAdj & vbCrLf & _
-        "   = En la caja según la bitácora:  " & FmtMiles(s0 + nIng + nRei - nRet - nAdj) & "   (incluye " & nPend & " pendientes de retiro)" & vbCrLf
+    Set wsG = Hoja(H_GLOBAL): nG = NumFilas(wsG): hayG = (nG > 0): corte = FechaCorte()
+    nC = NumFilas(Hoja(H_CUST)): nP = NumFilas(Hoja(H_PDEV)): nH = NumFilas(Hoja(H_HIST))
+    s = "RESUMEN (hoy)" & vbCrLf & vbCrLf & _
+        "   EN CUSTODIA (cajas fuertes):  " & FmtMiles(nC) & vbCrLf & _
+        "   PARA DEVOLUCIÓN (archivadores, esperan al cliente):  " & FmtMiles(nP) & vbCrLf & _
+        "   Por aplicar con CERRAR MES:  " & mNIng & " ingreso(s) · " & mNRei & " reingreso(s) · " & mNPro & " prórroga(s)" & vbCrLf & _
+        "   HISTORIAL BAJAS (ya salieron):  " & FmtMiles(nH) & vbCrLf
     If hayG Then
-        s = s & vbCrLf & "Frente a la GLOBAL del corte " & Format(corte, "dd-mm-yyyy") & ":" & vbCrLf & _
-            "   Contabilidad informa:  " & FmtMiles(nG) & vbCrLf & _
-            "   Debería informar (CUSTODIA + bitácora):  " & FmtMiles(esperado) & vbCrLf & _
-            "   Diferencia sin explicar:  " & FmtMiles(nG - esperado) & IIf(nG = esperado, "   (cuadra)", "   (son las incidencias reales)") & vbCrLf
+        etapa = "comparando con la GLOBAL"
+        Set dC = DicFolios(Hoja(H_CUST)): Set dP = DicFolios(Hoja(H_PDEV)): Set dH = DicFolios(Hoja(H_HIST)): Set dG = NuevoDic()
+        g = LeerColumna(wsG, C_FOLIO, FILA_INI, FILA_INI + nG - 1)
+        For r = 1 To nG
+            k = KeyFolio(g(r, 1))
+            If k <> "" Then
+                If Not dG.Exists(k) Then dG.Add k, 1
+                If dC.Exists(k) Then
+                    enC = enC + 1
+                ElseIf dP.Exists(k) Then
+                    enP = enP + 1
+                ElseIf mEF.Exists(k) Then
+                    enB = enB + 1
+                ElseIf dH.Exists(k) Then
+                    enH = enH + 1
+                Else
+                    sinC = sinC + 1
+                End If
+            End If
+        Next r
+        For Each kv In dC.Keys
+            If Not dG.Exists(CStr(kv)) Then custSinG = custSinG + 1
+        Next kv
+        s = s & vbCrLf & "Frente a la GLOBAL del corte " & Format(corte, "dd-mm-yyyy") & " (" & FmtMiles(nG) & " documentos):" & vbCrLf & _
+            "   • están en CUSTODIA: " & FmtMiles(enC) & vbCrLf & _
+            IIf(enP > 0, "   • PARA DEVOLUCIÓN que Contabilidad aún informa: " & FmtMiles(enP) & vbCrLf, "") & _
+            IIf(enB > 0, "   • ingresos de la bitácora (entran con CERRAR MES): " & FmtMiles(enB) & vbCrLf, "") & _
+            IIf(enH > 0, "   • salidas ya registradas que Contabilidad aún informa: " & FmtMiles(enH) & vbCrLf, "") & _
+            "   • no están en CUSTODIA ni explicadas (se buscan en las cajas): " & FmtMiles(sinC) & vbCrLf & _
+            "   EN CUSTODIA que Contabilidad no informa (alertas de BAJA): " & FmtMiles(custSinG) & vbCrLf
     Else
         s = s & vbCrLf & "Aún no hay GLOBAL cargada: la comparación con Contabilidad se hace en el paso 1."
     End If
-    If mNErr > 0 Then s = s & vbCrLf & "ATENCIÓN: " & mNErr & " fila(s) con error no entran en la cuenta."
-    Msj s, vbInformation, "Resumen del mes · v" & VERSION_MACRO
+    If mNErr > 0 Then s = s & vbCrLf & "ATENCIÓN: " & mNErr & " fila(s) con error en la bitácora."
+    Msj s, vbInformation, "Resumen · v" & VERSION_MACRO
     Exit Sub
 
 Fallo:
@@ -1771,6 +1794,7 @@ End Sub
 '   Queda abierto para el mes siguiente: lo pendiente de retiro, lo posterior al corte y lo que aún no se puede aplicar.
 '==============================================================================
 Public Sub CerrarMes()
+    Dim nInm As Long, nIm1 As Long, nIm2 As Long, nIm3 As Long, nIm4 As Long
     Dim wsC As Worksheet, wsH As Worksheet, wsG As Worksheet, wsM As Worksheet, wsI As Worksheet
     Dim c As Variant, g As Variant, h As Variant, inc As Variant
     Dim dC As Object, dH As Object, dG As Object, dAddOk As Object, dNuevo As Object, dQuitar As Object, dInc As Object
@@ -1800,6 +1824,28 @@ Public Sub CerrarMes()
         Exit Sub
     End If
 
+    ' --- Salidas que quedaron pendientes por una falla anterior (en el uso normal se aplican al registrar el correo)
+    Set dC = DicFolios(Hoja(H_CUST))
+    For r = 1 To mN
+        If Txt(mA(r, M_CIERRE)) = "" Then
+            Select Case mAcc(r)
+                Case "PDEV", "COBR", "OTRO", "BACKP", "PRL": nInm = nInm + 1
+                Case "PRO": If dC.Exists(mAnt(r)) Then nInm = nInm + 1
+            End Select
+        End If
+    Next r
+    If nInm > 0 Then
+        etapa = "aplicando salidas pendientes"
+        If Not Respaldo("antes_salidas", rutaResp) Then Exit Sub
+        AplicarInmediatas nIm1, nIm2, nIm3, nIm4
+        AnalizarBitacora
+        If mNAb = 0 Then
+            ActualizarIndicadores
+            Msj "Se aplicaron " & nInm & " salida(s) que habían quedado pendientes. No hay más movimientos que cerrar.", vbInformation, TIT
+            Exit Sub
+        End If
+    End If
+
     ' --- Qué se puede aplicar ahora
     corte = FechaCorte()
     periodo = PeriodoActual()
@@ -1819,17 +1865,8 @@ Public Sub CerrarMes()
     For r = 1 To mN                                       ' 2) lo demás
         k = mFol(r): kr = mAnt(r)
         Select Case mAcc(r)
-            Case "OUT"
-                If mFecha(r) <= corte And (dC.Exists(k) Or dAddOk.Exists(k)) Then aplicar(r) = True
-            Case "PRO", "PRL"
-                okNuevo = False
-                If mAcc(r) = "PRO" Then
-                    okNuevo = dG.Exists(k)
-                Else
-                    okNuevo = (dC.Exists(k) Or dAddOk.Exists(k))
-                End If
-                okAnt = (dC.Exists(kr) Or dAddOk.Exists(kr))
-                If mFecha(r) <= corte And okNuevo And okAnt Then aplicar(r) = True
+            Case "PRO"                                    ' el antiguo ya salió al registrar; ahora entra el nuevo con los datos de la GLOBAL
+                If mFecha(r) <= corte And dG.Exists(k) Then aplicar(r) = True
             Case "NADA", "ANULADA"
                 If mFecha(r) <= corte Then aplicar(r) = True
         End Select
@@ -1847,8 +1884,7 @@ Public Sub CerrarMes()
             Select Case mAcc(r)
                 Case "ADD": nIng = nIng + 1
                 Case "READD": nRea = nRea + 1
-                Case "OUT": nOut = nOut + 1
-                Case "PRO", "PRL": nPro = nPro + 1
+                Case "PRO": nPro = nPro + 1
                 Case Else: nNada = nNada + 1
             End Select
         ElseIf mAcc(r) <> "" Or mRes(r, 1) = ESTADO_PEND Then
@@ -1864,10 +1900,9 @@ Public Sub CerrarMes()
     End If
     If Msj("CERRAR MES (corte " & Format(corte, "dd-mm-yyyy") & ")" & vbCrLf & vbCrLf & _
            "Se aplicarán " & nAplica & " movimiento(s):" & vbCrLf & _
-           "   • Ingresos a CUSTODIA: " & nIng & IIf(nRea > 0, "  (+ " & nRea & " reingresos)", "") & vbCrLf & _
-           "   • Retiradas al HISTORIAL BAJAS: " & nOut & vbCrLf & _
-           "   • Prórrogas: " & nPro & vbCrLf & _
-           "   • Sin efecto sobre CUSTODIA (reingresos que anulan una salida): " & nNada & vbCrLf & vbCrLf & _
+           "   • Ingresos a CUSTODIA: " & nIng & vbCrLf & _
+           "   • Reingresos desde el HISTORIAL BAJAS: " & nRea & vbCrLf & _
+           "   • Prórrogas (entra el folio nuevo): " & nPro & vbCrLf & vbCrLf & _
            "Quedan abiertos para el mes siguiente: " & nQuedan & vbCrLf & vbCrLf & _
            "Antes se guarda un respaldo. ¿Confirmas?", vbQuestion + vbYesNo, "Cerrar mes") = vbNo Then Exit Sub
 
@@ -1934,8 +1969,8 @@ Public Sub CerrarMes()
 
     For r = 1 To mN                                       ' B) boletas que salen al historial
         If aplicar(r) Then
-            If mAcc(r) = "OUT" Or mAcc(r) = "PRO" Or mAcc(r) = "PRL" Then
-                If mAcc(r) = "OUT" Then ks = mFol(r) Else ks = mAnt(r)
+            If mAcc(r) = "OUT" Then
+                ks = mFol(r)
                 nHist = nHist + 1
                 If dNuevo.Exists(ks) Then                  ' entra y sale en este mismo cierre
                     si = CLng(dNuevo(ks))
@@ -1951,19 +1986,11 @@ Public Sub CerrarMes()
                     nQuitC = nQuitC + 1
                 End If
                 If Not dQuitar.Exists(ks) Then dQuitar.Add ks, 1
-                If mAcc(r) = "OUT" Then
-                    fb = AFecha(mA(r, M_FRETIRO), ok)
-                    hist(nHist, C_HIST_FBAJA) = fb
-                    hist(nHist, C_HIST_PERBAJA) = NombreMes(CDate(fb))
-                    hist(nHist, C_HIST_MOTIVO) = MotivoDeTipo(mTip(r))
-                    hist(nHist, C_HIST_OBS) = ObsSalida(r)
-                Else
-                    hist(nHist, C_HIST_FBAJA) = mFecha(r)
-                    hist(nHist, C_HIST_PERBAJA) = NombreMes(CDate(mFecha(r)))
-                    hist(nHist, C_HIST_MOTIVO) = "PRÓRROGA"
-                    hist(nHist, C_HIST_OBS) = "Prórroga N° " & Txt(mA(r, M_NDOC)) & ": queda archivado adjunto al folio " & mFol(r) & _
-                        IIf(Txt(mA(r, M_OBS)) <> "", " · " & Txt(mA(r, M_OBS)), "")
-                End If
+                fb = AFecha(mA(r, M_FRETIRO), ok)
+                hist(nHist, C_HIST_FBAJA) = fb
+                hist(nHist, C_HIST_PERBAJA) = NombreMes(CDate(fb))
+                hist(nHist, C_HIST_MOTIVO) = MotivoDeTipo(mTip(r))
+                hist(nHist, C_HIST_OBS) = ObsSalida(r)
             End If
         End If
     Next r
@@ -2025,12 +2052,12 @@ Public Sub CerrarMes()
     etapa = "actualizando alertas, cuadratura y estados"
     CruzarBajas nBajas
     CruzarPorArquearSilencioso
+    GuardarHistorico periodo                              ' foto del mes en INFORMES
     ActualizarIndicadores
     Acelerar False
 
     Msj "Mes cerrado:" & vbCrLf & vbCrLf & _
         "   • Boletas agregadas a CUSTODIA: " & (nAdd - nQuitN) & vbCrLf & _
-        "   • Boletas que salieron de CUSTODIA: " & nQuitC & vbCrLf & _
         "   • Incidencias resueltas: " & nRes & vbCrLf & _
         "   • Filas archivadas: " & nAplica & "   ·   siguen abiertas: " & nQuedan & vbCrLf & vbCrLf & _
         "Respaldo: " & Mid$(rutaResp, InStrRev(rutaResp, "\") + 1) & vbCrLf & "Tiempo: " & Format(Timer - t0, "0.0") & " s", _
@@ -2053,7 +2080,7 @@ End Sub
 Private Function ObsIngreso(ByVal r As Long) As String
     Dim s As String
     If mAcc(r) = "PRO" Then
-        s = "INGRESO por prórroga N° " & Txt(mA(r, M_NDOC)) & " · reemplaza al folio " & mAnt(r)
+        s = "INGRESO por prórroga N° " & Txt(mA(r, M_NDOC)) & " · reemplaza al folio " & mAnt(r) & " (ese quedó PARA DEVOLUCIÓN)"
     Else
         s = "INGRESO N° " & Txt(mA(r, M_NDOC))
     End If
@@ -2132,7 +2159,7 @@ Private Function TipoDisplay(ByVal t As String) As String
         Case "COBRO": TipoDisplay = "COBRO"
         Case "PRORROGA": TipoDisplay = "PRÓRROGA"
         Case "REINGRESO": TipoDisplay = "REINGRESO"
-        Case Else: TipoDisplay = "OTRA SALIDA"
+        Case Else: TipoDisplay = "OTROS"
     End Select
 End Function
 
@@ -2142,28 +2169,29 @@ Private Function HintTipo(ByVal tipo As String) As String
         Case "INGRESO"
             HintTipo = "INGRESO: anota el N° del correo «INC N° …» y su fecha; escribe o pega los folios. Entran a CUSTODIA al cerrar el mes (sus datos llegan con la GLOBAL)."
         Case "DEVOLUCION"
-            HintTipo = "DEVOLUCIÓN: anota el N° de la planilla y la fecha del correo; escribe o pega los folios. Quedan «Pendiente de retiro» (siguen en la caja); cuando el cliente venga, usa ENTREGAR."
+            HintTipo = "DEVOLUCIÓN: anota el N° de la planilla y la fecha del correo; escribe o pega los folios. Salen de CUSTODIA y quedan PARA DEVOLUCIÓN (archivadores, ordenadas por RUT)."
         Case "COBRO"
-            HintTipo = "COBRO: anota la fecha del correo y los folios. Quedan pendientes; cuando se entreguen a Garantías, usa ENTREGAR (retira el funcionario de Garantías)."
+            HintTipo = "COBRO: anota la fecha del correo y los folios. Salen de CUSTODIA como ENVIADA A COBRO (van al HISTORIAL BAJAS). Si no se cobran y vuelven: REINGRESO."
         Case "PRORROGA"
-            HintTipo = "PRÓRROGA: anota el N° y la fecha del correo. En cada fila: Folio = el NUEVO y «Reemplaza a» = el ANTIGUO (queda archivado adjunto al nuevo)."
+            HintTipo = "PRÓRROGA: anota el N° y la fecha del correo. En cada fila: Folio = el NUEVO y «Reemplaza a» = el ANTIGUO (el antiguo queda PARA DEVOLUCIÓN; el nuevo entra con CERRAR MES)."
         Case "REINGRESO"
-            HintTipo = "REINGRESO: anota la fecha del correo y los folios que vuelven a custodia (por ejemplo, boletas que no se cobraron)."
+            HintTipo = "REINGRESO: anota la fecha del correo y los folios que vuelven a custodia (por ejemplo, boletas enviadas a cobro que no se cobraron)."
         Case "OTRA"
-            HintTipo = "OTRA SALIDA: anota la fecha y los folios, y el motivo en Observación de cada fila. Quedan pendientes hasta que se retiren (ENTREGAR)."
+            HintTipo = "OTROS: anota la fecha y los folios, y qué se solicitó en Observación de cada fila. Salen de CUSTODIA hacia el HISTORIAL BAJAS (motivo OTRO)."
         Case Else
             HintTipo = "Elige el Tipo de correo, anota N° y fecha, y escribe o pega los folios. Luego REVISAR (ver qué pasará) o directamente REGISTRAR LOS OK."
     End Select
 End Function
 
 ' Datos de un folio por campos: primero CUSTODIA, luego GLOBAL, luego HISTORIAL BAJAS.
-' Devuelve dónde lo encontró: 1 CUSTODIA, 2 GLOBAL, 3 HISTORIAL, 0 no existe.
+' Devuelve dónde lo encontró: 1 CUSTODIA, 2 GLOBAL, 3 HISTORIAL, 4 PARA DEVOLUCIÓN, 0 no existe.
 Private Function CamposFolio(ByVal k As String, ByRef emisor As String, ByRef deudor As String, ByRef rut As String, ByRef monto As Double) As Long
-    Dim hojas As Variant, i As Long, v As Variant, ws As Worksheet, n As Long, fila As Long
+    Dim hojas As Variant, codigos As Variant, i As Long, v As Variant, ws As Worksheet, n As Long, fila As Long
     emisor = "": deudor = "": rut = "": monto = 0
     If Not EsFolioNumerico(k) Then Exit Function
-    hojas = Array(H_CUST, H_GLOBAL, H_HIST)
-    For i = 0 To 2
+    hojas = Array(H_CUST, H_PDEV, H_GLOBAL, H_HIST)
+    codigos = Array(1, 4, 2, 3)
+    For i = 0 To 3
         Set ws = Hoja(CStr(hojas(i)))
         n = NumFilas(ws)
         If n > 0 Then
@@ -2174,23 +2202,20 @@ Private Function CamposFolio(ByVal k As String, ByRef emisor As String, ByRef de
                 deudor = Txt(ws.Cells(fila, 7).Value2)
                 rut = Txt(ws.Cells(fila, C_RUT).Value2) & "-" & Txt(ws.Cells(fila, 6).Value2)
                 monto = Num(ws.Cells(fila, C_MONTO).Value2)
-                CamposFolio = i + 1
+                CamposFolio = CLng(codigos(i))
                 Exit Function
             End If
         End If
     Next i
 End Function
 
-' Dónde está hoy el folio (según CUSTODIA / GLOBAL / HISTORIAL y, si ya se corrió el motor, según la bitácora)
+' Dónde está hoy el folio (según CUSTODIA / GLOBAL / HISTORIAL / PARA DEVOLUCIÓN y, si ya se corrió el motor, según la bitácora)
 Private Function EstadoHoyTexto(ByVal k As String, ByVal donde As Long, ByVal usarBitacora As Boolean) As String
     Dim s As String
     If usarBitacora Then
         If mEF.Exists(k) Then
             Select Case CStr(mEF(k))
-                Case E_PEND: s = ESTADO_PEND & " (fila " & CStr(mSalFila(k)) & " de MOVIMIENTOS)"
-                Case E_FUERA: s = "Retirada (falta CERRAR MES)"
                 Case E_NUEVO, E_REING: s = "Ingresada este mes (falta CERRAR MES)"
-                Case E_ADJ: s = "Adjunta a una prórroga"
             End Select
         End If
     End If
@@ -2199,6 +2224,7 @@ Private Function EstadoHoyTexto(ByVal k As String, ByVal donde As Long, ByVal us
             Case 1: s = "En CUSTODIA"
             Case 2: s = "Solo en la GLOBAL (aún no está en CUSTODIA)"
             Case 3: s = "Ya salió de custodia (HISTORIAL BAJAS)"
+            Case 4: s = "PARA DEVOLUCIÓN (fuera de custodia)"
             Case Else: s = "No existe en CUSTODIA, GLOBAL ni historial"
         End Select
     End If
@@ -2209,9 +2235,11 @@ End Function
 Private Function QuePasaTexto(ByVal tipo As String) As String
     Select Case tipo
         Case "INGRESO": QuePasaTexto = "Entra a CUSTODIA al cerrar el mes"
-        Case "DEVOLUCION", "COBRO", "OTRA": QuePasaTexto = "Queda pendiente de retiro (sigue en la caja)"
-        Case "PRORROGA": QuePasaTexto = "Entra el nuevo; el antiguo queda adjunto"
-        Case "REINGRESO": QuePasaTexto = "Vuelve a custodia"
+        Case "DEVOLUCION": QuePasaTexto = "Sale de CUSTODIA: queda PARA DEVOLUCIÓN"
+        Case "COBRO": QuePasaTexto = "Sale de CUSTODIA: ENVIADA A COBRO (HISTORIAL)"
+        Case "OTRA": QuePasaTexto = "Sale de CUSTODIA (otros): HISTORIAL"
+        Case "PRORROGA": QuePasaTexto = "El antiguo queda PARA DEVOLUCIÓN; el nuevo entra al cerrar"
+        Case "REINGRESO": QuePasaTexto = "Vuelve a CUSTODIA"
     End Select
 End Function
 
@@ -2606,381 +2634,6 @@ Salida:
 End Sub
 
 '==============================================================================
-' ENTREGAR: viene un cliente a retirar (o Garantías por un cobro)
-'   Una caja de búsqueda (B5): RUT de la empresa, folio o N° de documento. La lista trae las boletas; las pendientes de retiro
-'   vienen marcadas «SÍ». Se anota UNA vez quién retira (nombre, RUT, fecha) y REGISTRAR ENTREGA lo aplica a todas las marcadas.
-'==============================================================================
-
-' Arma la lista de ENTREGAR. modo 1 = lo escrito en la caja de búsqueda; modo 2 = todas las pendientes de retiro (de todas las empresas)
-Private Sub ListarEntrega(ByVal modo As Long)
-    Dim ws As Worksheet, wsC As Worksheet, wsM As Worksheet, entrada As String, s As String, cuerpo As String, enfoque As String
-    Dim c As Variant, nC As Long, r As Long, n As Long, i As Long, j As Long, k As String, kk As Variant, f As Long, ok As Boolean, modoB As Long
-    Dim fol(1 To 300) As String, clave(1 To 300) As String, orden(1 To 300) As Long, sal(1 To 300, 1 To 8) As Variant
-    Dim nTot As Long, nPend As Long, deudor1 As String, emisor As String, deudor As String, rut As String, monto As Double, donde As Long
-    Dim est As String, doc As String, pre As Boolean, tmp As Long, dC As Object, out() As Variant, nxt As String, rutK As String
-    Dim etapa As String, msgErr As String, numErr As Long
-
-    On Error GoTo Fallo
-    etapa = "leyendo la búsqueda"
-    Set ws = Hoja(H_VENT): Set wsC = Hoja(H_CUST): Set wsM = Hoja(H_MOV)
-    AnalizarBitacora                                         ' estado de cada folio en la bitácora (mEF) y fila de su salida (mSalFila)
-
-    If modo = 2 Then
-        etapa = "buscando las pendientes de retiro"
-        For Each kk In mEF.Keys
-            If CStr(mEF(CStr(kk))) = E_PEND Then
-                nTot = nTot + 1
-                If n < 300 Then
-                    n = n + 1
-                    fol(n) = CStr(kk)
-                End If
-            End If
-        Next kk
-    Else
-        entrada = Txt(ws.Range(V_BUSCA).Value2)
-        If entrada = "" Then
-            MensajeEnt "Escribe el RUT de la empresa, un folio o el N° de documento (celda " & V_BUSCA & ") y presiona BUSCAR.", 2
-            Exit Sub
-        End If
-        s = RutPlano(entrada)
-        If InStr(entrada, "-") > 0 Or Right$(s, 1) = "K" Then
-            modoB = 1                                        ' RUT
-        ElseIf Not (s Like "*[!0-9]*") And Len(s) > 0 Then
-            Set dC = DicFolios(wsC)
-            If dC.Exists(KeyFolio(s)) Or mEF.Exists(KeyFolio(s)) Then
-                modoB = 2                                    ' folio
-            ElseIf Len(s) >= 8 And RutValido(s) Then
-                modoB = 1
-            Else
-                modoB = 3                                    ' N° de documento
-            End If
-        Else
-            MensajeEnt "No entiendo «" & entrada & "»: escribe un RUT (por ejemplo 76.000.000-0), un folio o el N° de documento.", 2
-            Exit Sub
-        End If
-
-        etapa = "buscando en CUSTODIA y en la bitácora"
-        If modoB = 2 Then
-            enfoque = KeyFolio(s)
-            donde = CamposFolio(enfoque, emisor, deudor, rut, monto)
-            If donde = 0 Or InStr(rut, "-") = 0 Then
-                If mEF.Exists(enfoque) Then                  ' folio de la bitácora sin datos: se muestra solo
-                    nTot = 1: n = 1: fol(1) = enfoque
-                Else
-                    MensajeEnt "El folio " & enfoque & " no está en CUSTODIA, GLOBAL ni historial: revisa el número.", 2
-                    Exit Sub
-                End If
-            Else
-                cuerpo = Left$(rut, InStr(rut, "-") - 1)
-                If cuerpo = "" Then
-                    nTot = 1: n = 1: fol(1) = enfoque
-                End If
-            End If
-        ElseIf modoB = 1 Then
-            cuerpo = Left$(s, Len(s) - 1)
-            If cuerpo Like "*[!0-9]*" Or Len(cuerpo) = 0 Then
-                MensajeEnt "El RUT debe llevar solo números y el dígito verificador (por ejemplo 76.000.000-0).", 2
-                Exit Sub
-            End If
-        Else
-            For Each kk In mEF.Keys                          ' N° de documento: las pendientes de retiro que lo tienen
-                If CStr(mEF(CStr(kk))) = E_PEND Then
-                    If UCase$(Txt(wsM.Cells(CLng(mSalFila(CStr(kk))), M_NDOC).Value2)) = UCase$(entrada) Then
-                        nTot = nTot + 1
-                        If n < 300 Then
-                            n = n + 1
-                            fol(n) = CStr(kk)
-                        End If
-                    End If
-                End If
-            Next kk
-        End If
-        If cuerpo <> "" Then
-            cuerpo = CStr(CDbl(cuerpo))
-            nC = NumFilas(wsC)
-            If nC > 0 Then
-                c = Leer(wsC, NC_CUST)
-                For r = 1 To nC
-                    If Txt(c(r, C_RUT)) = cuerpo Then
-                        nTot = nTot + 1
-                        If n < 300 Then
-                            n = n + 1
-                            fol(n) = KeyFolio(c(r, C_FOLIO))
-                        End If
-                    End If
-                Next r
-            End If
-            If modoB = 2 Then                                ' el folio buscado siempre aparece, aunque aún no esté en CUSTODIA
-                ok = False
-                For i = 1 To n
-                    If fol(i) = enfoque Then ok = True
-                Next i
-                If Not ok And n < 300 Then
-                    n = n + 1: nTot = nTot + 1
-                    fol(n) = enfoque
-                End If
-            End If
-        End If
-    End If
-
-    etapa = "armando la lista"
-    For i = 1 To n
-        k = fol(i)
-        donde = CamposFolio(k, emisor, deudor, rut, monto)
-        est = "En custodia · sin devolución registrada (aún no se puede entregar)"
-        doc = ""
-        pre = False
-        If mEF.Exists(k) Then
-            Select Case CStr(mEF(k))
-                Case E_PEND
-                    est = ESTADO_PEND
-                    pre = True
-                    f = CLng(mSalFila(k))
-                    doc = Txt(wsM.Cells(f, M_TIPO).Value2) & " N° " & Txt(wsM.Cells(f, M_NDOC).Value2) & " · " & Format(Num(wsM.Cells(f, M_FECHA).Value2), "dd-mm-yyyy")
-                Case E_FUERA
-                    est = "Ya retirada (falta CERRAR MES)"
-                Case E_ADJ
-                    est = "Adjunta a una prórroga"
-                Case E_NUEVO, E_REING
-                    est = "Ingresada este mes (falta CERRAR MES) · aún sin devolución"
-            End Select
-        End If
-        If donde = 3 Then est = "Ya salió de custodia (historial)"
-        If donde = 0 Then est = est & " · sin datos de la boleta"
-        If deudor1 = "" Then deudor1 = deudor
-        If pre Then nPend = nPend + 1
-        sal(i, 1) = Empty
-        If pre And modo <> 2 Then sal(i, 1) = "SÍ"
-        If EsFolioNumerico(k) Then
-            sal(i, 2) = CDbl(k)
-        Else
-            sal(i, 2) = k
-        End If
-        sal(i, 3) = ValCelda(emisor)
-        sal(i, 4) = ValCelda(deudor)
-        sal(i, 5) = ValCelda(rut)
-        If monto <> 0 Then sal(i, 6) = monto
-        sal(i, 7) = ValCelda(doc)
-        sal(i, 8) = est
-        rutK = Right$("000000000000" & Replace(rut, "-", ""), 12)
-        nxt = IIf(modo = 2, rutK, IIf(k = enfoque, "0", IIf(pre, "1", "2")))
-        clave(i) = nxt & Right$("0000000000" & k, 10)
-        orden(i) = i
-    Next i
-    For i = 2 To n                                           ' orden: lo buscado primero, luego las pendientes (o por RUT en la lista general)
-        tmp = orden(i)
-        j = i - 1
-        Do While j >= 1
-            If clave(orden(j)) <= clave(tmp) Then Exit Do
-            orden(j + 1) = orden(j)
-            j = j - 1
-        Loop
-        orden(j + 1) = tmp
-    Next i
-
-    etapa = "mostrando la lista"
-    Application.EnableEvents = False
-    Desproteger ws
-    ws.Range(ws.Cells(V_INI, 1), ws.Cells(V_MAX, 8)).ClearContents
-    If n > 0 Then
-        ReDim out(1 To n, 1 To 8)
-        For i = 1 To n
-            For j = 1 To 8: out(i, j) = sal(orden(i), j): Next j
-        Next i
-        ws.Cells(V_INI, 1).Resize(n, 8).Value2 = out
-        On Error Resume Next
-        ws.Rows(V_INI & ":" & (V_INI + n - 1)).AutoFit
-        On Error GoTo Fallo
-    End If
-    If Txt(ws.Range(V_FECHA).Value2) = "" Then ws.Range(V_FECHA).Value2 = CDbl(Date)
-    Proteger ws
-    Application.EnableEvents = True
-
-    If n = 0 Then
-        If modo = 2 Then
-            MensajeEnt "No hay boletas pendientes de retiro. Se agregan al registrar una DEVOLUCIÓN o un COBRO.", 0
-        ElseIf modoB = 3 Then
-            MensajeEnt "No hay boletas pendientes de retiro con el documento N° " & entrada & " (¿ya se retiraron o falta registrar la devolución en REGISTRAR?).", 2
-        Else
-            MensajeEnt "No hay boletas en CUSTODIA con el RUT " & Txt(ws.Range(V_BUSCA).Value2) & ". Revisa el número.", 2
-        End If
-    ElseIf modo = 2 Then
-        MensajeEnt nTot & " boleta(s) pendientes de retiro en total" & IIf(nTot > 300, " (se muestran las primeras 300)", "") & "   |   Marca «SÍ» en Entregar las que salen, anota quién retira y presiona REGISTRAR ENTREGA.", IIf(nPend > 0, 1, 0)
-    Else
-        MensajeEnt deudor1 & "  ·  " & n & " boleta(s)  ·  " & nPend & " pendiente(s) de retiro" & IIf(nTot > 300, "  (se muestran las primeras 300)", "") & _
-                   IIf(nPend > 0, "   |   Las pendientes vienen marcadas «SÍ». Anota quién retira y presiona REGISTRAR ENTREGA.", "   |   Ninguna tiene devolución registrada: primero regístrala en REGISTRAR."), IIf(nPend > 0, 1, 0)
-        If nPend > 0 Then Foco ws, V_NOM
-    End If
-    Exit Sub
-
-Fallo:
-    numErr = Err.Number: msgErr = Err.Description
-    On Error Resume Next
-    Application.EnableEvents = True
-    ProtegerTodas
-    Msj "No se pudo buscar." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr, vbCritical, "Error · v" & VERSION_MACRO
-End Sub
-
-' Botón BUSCAR: lista las boletas del RUT, folio o N° de documento escrito
-Public Sub BuscarEntrega()
-    ListarEntrega 1
-End Sub
-
-' Botón VER TODAS LAS PENDIENTES: todo lo que está listo en la caja esperando retiro
-Public Sub VerPendientes()
-    ListarEntrega 2
-End Sub
-
-' Botón LIMPIAR de ENTREGAR
-Public Sub LimpiarEntrega()
-    Dim ws As Worksheet
-    On Error GoTo Fallo
-    Set ws = Hoja(H_VENT)
-    Application.EnableEvents = False
-    Desproteger ws
-    ws.Range(V_BUSCA).ClearContents
-    ws.Range(V_NOM).ClearContents
-    ws.Range(V_RRUT).ClearContents
-    ws.Range(V_FECHA).ClearContents
-    ws.Range(ws.Cells(V_INI, 1), ws.Cells(V_MAX, 8)).ClearContents
-    Proteger ws
-    Application.EnableEvents = True
-    MensajeEnt "Escribe el RUT de la empresa, un folio o el N° de documento y presiona BUSCAR (o VER TODAS LAS PENDIENTES).", 0
-    Foco ws, V_BUSCA
-    Exit Sub
-Fallo:
-    On Error Resume Next
-    Application.EnableEvents = True
-    ProtegerTodas
-    Msj "No pude limpiar la hoja." & vbCrLf & "Detalle: " & Err.Description, vbExclamation, "Error · v" & VERSION_MACRO
-End Sub
-
-' La llama la hoja ENTREGAR (Worksheet_Change): al escribir en la caja de búsqueda, lista las boletas sin presionar BUSCAR
-Public Sub EntregaCambio(ByVal Target As Range)
-    Dim ws As Worksheet
-    On Error GoTo Salida
-    Set ws = Hoja(H_VENT)
-    If Application.Intersect(Target, ws.Range(V_BUSCA)) Is Nothing Then GoTo Salida
-    If Txt(ws.Range(V_BUSCA).Value2) = "" Then GoTo Salida
-    Application.EnableEvents = False
-    ListarEntrega 1
-Salida:
-    On Error Resume Next
-    Application.EnableEvents = True
-End Sub
-
-' Botón REGISTRAR ENTREGA: anota fecha, nombre y RUT de quien retira en todas las boletas marcadas (solo las pendientes de retiro)
-Public Sub RegistrarEntrega()
-    Dim ws As Worksheet, wsM As Worksheet, v As Variant, u As Long, i As Long, j As Long, k As String, idx As Long
-    Dim nombre As String, rutRet As String, fecha As Double, ok As Boolean, hoy As Double
-    Dim nMarc As Long, malas As String, nEnt As Long, marca As String
-    Dim folios() As String, filas() As Long, viejo() As Variant, errTxt As String
-    Dim etapa As String, msgErr As String, numErr As Long
-
-    On Error GoTo Fallo
-    etapa = "leyendo los datos de quien retira"
-    Set ws = Hoja(H_VENT): Set wsM = Hoja(H_MOV)
-    nombre = Txt(ws.Range(V_NOM).Value2): rutRet = Txt(ws.Range(V_RRUT).Value2)
-    fecha = AFecha(ws.Range(V_FECHA).Value2, ok)
-    hoy = CDbl(Date)
-    If nombre = "" Or rutRet = "" Then
-        MensajeEnt "Anota el nombre y el RUT de quien retira.", 2
-        Exit Sub
-    End If
-    If Not ok Then
-        MensajeEnt "La fecha de retiro no es válida.", 2
-        Exit Sub
-    End If
-    If fecha > hoy Then
-        MensajeEnt "La fecha de retiro está en el futuro: revísala.", 2
-        Exit Sub
-    End If
-    u = ws.Cells(ws.Rows.Count, 2).End(xlUp).Row
-    If u < V_INI Then
-        MensajeEnt "Primero busca las boletas (RUT, folio o N° de documento) o presiona VER TODAS LAS PENDIENTES.", 2
-        Exit Sub
-    End If
-    v = ws.Range(ws.Cells(V_INI, 1), ws.Cells(u, 8)).Value2
-
-    etapa = "revisando las boletas marcadas"
-    AnalizarBitacora
-    ReDim folios(1 To u - V_INI + 1): ReDim filas(1 To u - V_INI + 1)
-    For i = 1 To u - V_INI + 1
-        marca = Norm(v(i, 1))
-        If marca = "SI" Or marca = "S" Or marca = "X" Then
-            k = KeyFolio(v(i, 2))
-            If mEF.Exists(k) Then
-                If CStr(mEF(k)) = E_PEND Then
-                    nMarc = nMarc + 1
-                    folios(nMarc) = k
-                    filas(nMarc) = CLng(mSalFila(k))
-                Else
-                    malas = malas & " " & k
-                End If
-            Else
-                malas = malas & " " & k
-            End If
-        End If
-    Next i
-    If malas <> "" Then
-        MensajeEnt "No se puede entregar sin devolución registrada (pendiente de retiro). Cambia a NO o borra la marca de:" & malas, 2
-        Exit Sub
-    End If
-    If nMarc = 0 Then
-        MensajeEnt "No hay boletas marcadas. Escribe «SÍ» en la columna Entregar de las que salen.", 2
-        Exit Sub
-    End If
-    If Msj("Se registrará el retiro de " & nMarc & " boleta(s):" & vbCrLf & vbCrLf & "   Retira: " & nombre & "  (RUT " & rutRet & ")" & vbCrLf & _
-           "   Fecha: " & Format(fecha, "dd-mm-yyyy") & vbCrLf & vbCrLf & "Quedarán como Retiradas en la bitácora. ¿Confirmas?", vbQuestion + vbYesNo, "Registrar entrega") = vbNo Then Exit Sub
-
-    etapa = "anotando el retiro en la bitácora"
-    ReDim viejo(1 To nMarc, 1 To 3)
-    Application.EnableEvents = False
-    Desproteger wsM
-    For i = 1 To nMarc
-        For j = 1 To 3: viejo(i, j) = wsM.Cells(filas(i), M_FRETIRO + j - 1).Value2: Next j
-        wsM.Cells(filas(i), M_FRETIRO).Value2 = fecha
-        wsM.Cells(filas(i), M_RETIRA).Value2 = TextoSeguro(nombre)
-        wsM.Cells(filas(i), M_RETIRARUT).Value2 = TextoSeguro(rutRet)
-    Next i
-    etapa = "validando el retiro"
-    AnalizarBitacora
-    For i = 1 To nMarc
-        idx = filas(i) - MOV_INI + 1
-        If CStr(mRes(idx, 1)) = "ERROR" Then
-            errTxt = "folio " & folios(i) & ": " & CStr(mRes(idx, 2))
-            Exit For
-        End If
-    Next i
-    If errTxt <> "" Then
-        For i = 1 To nMarc
-            For j = 1 To 3: wsM.Cells(filas(i), M_FRETIRO + j - 1).Value2 = viejo(i, j): Next j
-        Next i
-        Proteger wsM
-        Application.EnableEvents = True
-        MensajeEnt "NO se registró nada: " & errTxt, 2
-    Else
-        Proteger wsM
-        Application.EnableEvents = True
-        etapa = "actualizando la bitácora"
-        EscribirBitacora
-        ActualizarLineaMov
-        nEnt = nMarc
-        ListarEntrega IIf(Txt(ws.Range(V_BUSCA).Value2) = "", 2, 1)
-        MensajeEnt "Listo: " & nEnt & " boleta(s) retiradas por " & nombre & " (RUT " & rutRet & ") el " & Format(fecha, "dd-mm-yyyy") & ". Quedaron en la bitácora; se aplican a CUSTODIA con CERRAR MES.", 1
-    End If
-    Exit Sub
-
-Fallo:
-    numErr = Err.Number: msgErr = Err.Description
-    On Error Resume Next
-    Application.EnableEvents = True
-    ProtegerTodas
-    Msj "No se pudo registrar la entrega." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
-        "Revisa la bitácora en la hoja MOVIMIENTOS.", vbCritical, "Error · v" & VERSION_MACRO
-End Sub
-
-'==============================================================================
 ' BITÁCORA (hoja MOVIMIENTOS): solo se ve, se anula una fila abierta y se saca el resumen
 '==============================================================================
 ' Botón ANULAR FILA: borra la fila ABIERTA de la bitácora donde está el cursor (las cerradas no se tocan)
@@ -3107,7 +2760,7 @@ Private Sub ActualizarPasos(ByVal nG As Long, ByVal nA As Long, ByVal nMarcA As 
     ElseIf mNErr > 0 Then
         PonerPaso wsI, K_PASO5, "PENDIENTE · hay " & mNErr & " fila(s) con error en MOVIMIENTOS: corrígelas (ANULAR FILA) antes de cerrar", 2
     Else
-        PonerPaso wsI, K_PASO5, "PENDIENTE · " & FmtMiles(mNAb) & " movimiento(s) abiertos (los pendientes de retiro quedan abiertos). Cierra cuando termines los pasos 1 a 4", 2
+        PonerPaso wsI, K_PASO5, "PENDIENTE · " & FmtMiles(mNAb) & " ingreso(s), reingreso(s) o prórroga(s) por aplicar. Cierra cuando termines los pasos 1 a 4", 2
     End If
 
     nivelSig = 2
@@ -3120,7 +2773,7 @@ Private Sub ActualizarPasos(ByVal nG As Long, ByVal nA As Long, ByVal nMarcA As 
     ElseIf nB > 0 Then
         sig = "SIGUIENTE PASO:  paso 4 — en BAJAS elige el motivo de cada una y presiona PROCESAR BAJAS."
     ElseIf mNAb > 0 Then
-        sig = "SIGUIENTE PASO:  paso 5 — presiona «5 · CERRAR MES» para aplicar los movimientos del mes."
+        sig = "SIGUIENTE PASO:  paso 5 — presiona «5 · CERRAR MES» para ingresar a CUSTODIA lo registrado este mes."
     Else
         sig = "TODO AL DÍA:  el arqueo del mes está cerrado y cuadra con la GLOBAL."
         nivelSig = 1
@@ -3159,6 +2812,990 @@ Private Sub ActualizarPasosDesdeHojas()
         Next r
     End If
     ActualizarPasos nG, nA, nMarcA, nB, nMarcB
+End Sub
+
+'==============================================================================
+' v6.0 · PARA DEVOLUCIÓN, ENTREGAR por RUT, comprobante, INFORMES
+'   Lo que SALE de custodia se mueve de inmediato al registrar el correo (devolución -> hoja PARA DEVOLUCIÓN; cobro y otros -> HISTORIAL BAJAS;
+'   el antiguo de una prórroga -> PARA DEVOLUCIÓN). Lo que ENTRA (ingresos, prórroga nueva, reingreso desde el historial) espera a CERRAR MES
+'   porque sus datos vienen de la GLOBAL. Así CUSTODIA siempre es lo que hay en las cajas fuertes.
+'==============================================================================
+
+' Aplica de inmediato las salidas y el regreso desde PARA DEVOLUCIÓN que están en filas ABIERTAS ya validadas por AnalizarBitacora.
+' Mueve las boletas entre CUSTODIA, PARA DEVOLUCIÓN e HISTORIAL BAJAS y cierra (bloquea) las filas que quedan completamente aplicadas.
+Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef nOtro As Long, ByRef nVuelve As Long)
+    Dim wsC As Worksheet, wsP As Worksheet, wsH As Worksheet, wsM As Worksheet
+    Dim c As Variant, p As Variant, nC As Long, nP As Long, r As Long, j As Long, si As Long, ks As String
+    Dim dC As Object, dP As Object, dQC As Object, dQP As Object
+    Dim addP() As Variant, addH() As Variant, addC() As Variant, nuevoC() As Variant, nuevoP() As Variant
+    Dim nAP As Long, nAH As Long, nAC As Long, nKC As Long, nKP As Long
+    Dim cierra() As Boolean, cierre() As Variant, periodo As String, txtCierre As String, nCierra As Long, yaSalio As Boolean
+
+    nPdev = 0: nCobro = 0: nOtro = 0: nVuelve = 0
+    If mN = 0 Then Exit Sub
+    Set wsC = Hoja(H_CUST): Set wsP = Hoja(H_PDEV): Set wsH = Hoja(H_HIST): Set wsM = Hoja(H_MOV)
+    nC = NumFilas(wsC): nP = NumFilas(wsP)
+    If nC > 0 Then c = Leer(wsC, NC_CUST)
+    If nP > 0 Then p = Leer(wsP, NC_PDEV)
+    Set dC = NuevoDic(): Set dP = NuevoDic(): Set dQC = NuevoDic(): Set dQP = NuevoDic()
+    For r = 1 To nC
+        ks = KeyFolio(c(r, C_FOLIO))
+        If ks <> "" Then
+            If Not dC.Exists(ks) Then dC.Add ks, r
+        End If
+    Next r
+    For r = 1 To nP
+        ks = KeyFolio(p(r, C_FOLIO))
+        If ks <> "" Then
+            If Not dP.Exists(ks) Then dP.Add ks, r
+        End If
+    Next r
+    periodo = PeriodoActual()
+    If periodo = "" Then periodo = NombreMes(Date)
+    ReDim addP(1 To mN + 1, 1 To NC_PDEV): ReDim addH(1 To mN + 1, 1 To NC_HIST): ReDim addC(1 To mN + 1, 1 To NC_CUST)
+    ReDim cierra(1 To mN)
+
+    For r = 1 To mN
+        If Txt(mA(r, M_CIERRE)) = "" Then
+            Select Case mAcc(r)
+                Case "PDEV", "PRO", "PRL"
+                    If mAcc(r) = "PDEV" Then ks = mFol(r) Else ks = mAnt(r)
+                    yaSalio = False
+                    If Not dC.Exists(ks) Then
+                        If mAcc(r) <> "PDEV" And dP.Exists(ks) Then
+                            yaSalio = True                      ' prórroga: el antiguo ya salió en un registro anterior
+                        Else
+                            Err.Raise vbObjectError + 21, , "No encontré el folio " & ks & " en CUSTODIA para pasarlo a PARA DEVOLUCIÓN."
+                        End If
+                    End If
+                    If yaSalio Then
+                        If mAcc(r) = "PRL" Then cierra(r) = True
+                    Else
+                        si = CLng(dC(ks))
+                        nAP = nAP + 1
+                        For j = 1 To NC_CUST: addP(nAP, j) = c(si, j): Next j
+                        addP(nAP, C_PD_NDEV) = mA(r, M_NDOC)
+                        addP(nAP, C_PD_FECHA) = mFecha(r)
+                        If mAcc(r) = "PDEV" Then
+                            addP(nAP, C_PD_TIPO) = "DEVOLUCIÓN"
+                            addP(nAP, C_PD_OBS) = Txt(mA(r, M_OBS))
+                        Else
+                            addP(nAP, C_PD_TIPO) = "PRÓRROGA"
+                            addP(nAP, C_PD_OBS) = "Reemplazada por el folio " & mFol(r) & " (prórroga N° " & Txt(mA(r, M_NDOC)) & ")" & IIf(Txt(mA(r, M_OBS)) <> "", " · " & Txt(mA(r, M_OBS)), "")
+                        End If
+                        If Not dQC.Exists(ks) Then dQC.Add ks, 1
+                        dC.Remove ks
+                        nPdev = nPdev + 1
+                        If mAcc(r) <> "PRO" Then cierra(r) = True   ' PRO: el antiguo sale ahora; la fila sigue abierta hasta que entre el nuevo
+                    End If
+                Case "COBR", "OTRO"
+                    ks = mFol(r)
+                    If Not dC.Exists(ks) Then Err.Raise vbObjectError + 22, , "No encontré el folio " & ks & " en CUSTODIA para enviarlo al HISTORIAL BAJAS."
+                    si = CLng(dC(ks))
+                    nAH = nAH + 1
+                    For j = 1 To NDAT: addH(nAH, j) = c(si, j): Next j
+                    addH(nAH, C_BAJ_FING) = c(si, C_CUST_FING)
+                    addH(nAH, C_BAJ_PER) = c(si, C_CUST_PER)
+                    addH(nAH, C_HIST_FBAJA) = mFecha(r)
+                    addH(nAH, C_HIST_PERBAJA) = NombreMes(CDate(mFecha(r)))
+                    If mAcc(r) = "COBR" Then
+                        addH(nAH, C_HIST_MOTIVO) = "COBRO"
+                        addH(nAH, C_HIST_OBS) = "ENVIADA A COBRO" & IIf(Txt(mA(r, M_NDOC)) <> "", " N° " & Txt(mA(r, M_NDOC)), "") & IIf(Txt(mA(r, M_OBS)) <> "", " · " & Txt(mA(r, M_OBS)), "")
+                        nCobro = nCobro + 1
+                    Else
+                        addH(nAH, C_HIST_MOTIVO) = "OTRO"
+                        addH(nAH, C_HIST_OBS) = "OTROS" & IIf(Txt(mA(r, M_NDOC)) <> "", " N° " & Txt(mA(r, M_NDOC)), "") & " · " & Txt(mA(r, M_OBS))
+                        nOtro = nOtro + 1
+                    End If
+                    If Not dQC.Exists(ks) Then dQC.Add ks, 1
+                    dC.Remove ks
+                    cierra(r) = True
+                Case "BACKP"
+                    ks = mFol(r)
+                    If Not dP.Exists(ks) Then Err.Raise vbObjectError + 23, , "No encontré el folio " & ks & " en PARA DEVOLUCIÓN para devolverlo a CUSTODIA."
+                    si = CLng(dP(ks))
+                    nAC = nAC + 1
+                    For j = 1 To NC_CUST: addC(nAC, j) = p(si, j): Next j
+                    addC(nAC, C_CUST_FING) = mFecha(r)
+                    addC(nAC, C_CUST_PER) = periodo
+                    addC(nAC, C_CUST_OBS) = "REINGRESO " & Format(mFecha(r), "dd-mm-yyyy") & " · estaba PARA DEVOLUCIÓN (N° " & Txt(p(si, C_PD_NDEV)) & ")" & IIf(Txt(mA(r, M_OBS)) <> "", " · " & Txt(mA(r, M_OBS)), "")
+                    If Not dQP.Exists(ks) Then dQP.Add ks, 1
+                    dP.Remove ks
+                    nVuelve = nVuelve + 1: cierra(r) = True
+            End Select
+        End If
+    Next r
+    If nAP + nAH + nAC = 0 Then Exit Sub
+
+    ' --- Armar las hojas nuevas en memoria y comprobar los conteos antes de escribir nada
+    ReDim nuevoC(1 To nC + nAC + 1, 1 To NC_CUST)
+    For r = 1 To nC
+        If Not dQC.Exists(KeyFolio(c(r, C_FOLIO))) Then
+            nKC = nKC + 1
+            For j = 1 To NC_CUST: nuevoC(nKC, j) = c(r, j): Next j
+        End If
+    Next r
+    If nC - nKC <> dQC.Count Then Err.Raise vbObjectError + 24, , "Las boletas que salen de CUSTODIA (" & dQC.Count & ") no coinciden con las que se quitan (" & (nC - nKC) & "). No se modificó nada."
+    For r = 1 To nAC
+        nKC = nKC + 1
+        For j = 1 To NC_CUST: nuevoC(nKC, j) = addC(r, j): Next j
+    Next r
+    ReDim nuevoP(1 To nP + nAP + 1, 1 To NC_PDEV)
+    For r = 1 To nP
+        If Not dQP.Exists(KeyFolio(p(r, C_FOLIO))) Then
+            nKP = nKP + 1
+            For j = 1 To NC_PDEV: nuevoP(nKP, j) = p(r, j): Next j
+        End If
+    Next r
+    If nP - nKP <> dQP.Count Then Err.Raise vbObjectError + 25, , "Las boletas que salen de PARA DEVOLUCIÓN no coinciden con las que se quitan. No se modificó nada."
+    For r = 1 To nAP
+        nKP = nKP + 1
+        For j = 1 To NC_PDEV: nuevoP(nKP, j) = addP(r, j): Next j
+    Next r
+
+    If nAP > 0 Then OrdenarPdev nuevoP, nKP            ' archivadores: por RUT del deudor, luego N° de devolución y folio
+    ' --- Escribir (HISTORIAL -> PARA DEVOLUCIÓN -> CUSTODIA) y cerrar las filas de la bitácora ya aplicadas
+    If nAH > 0 Then
+        Desproteger wsH
+        QuitarFiltros wsH
+        EscribirBloques wsH, UltimaFila(wsH) + 1, addH, nAH, NC_HIST
+        AplicarFiltro wsH, NC_HIST
+        Proteger wsH
+    End If
+    If nAP > 0 Or dQP.Count > 0 Then
+        Desproteger wsP
+        Escribir wsP, nuevoP, nKP, NC_PDEV
+        Proteger wsP
+    End If
+    Desproteger wsC
+    Escribir wsC, nuevoC, nKC, NC_CUST
+    Proteger wsC
+    Erase nuevoC: Erase nuevoP
+
+    txtCierre = Format(Date, "dd-mm-yyyy") & " · aplicado al registrar"
+    ReDim cierre(1 To mN, 1 To 1)
+    For r = 1 To mN
+        If cierra(r) Then
+            cierre(r, 1) = txtCierre
+            nCierra = nCierra + 1
+        Else
+            cierre(r, 1) = mA(r, M_CIERRE)
+        End If
+    Next r
+    If nCierra > 0 Then
+        Desproteger wsM
+        wsM.Cells(MOV_INI, M_CIERRE).Resize(mN, 1).Value2 = cierre
+        For r = 1 To mN
+            If cierra(r) Then wsM.Range(wsM.Cells(MOV_INI + r - 1, 1), wsM.Cells(MOV_INI + r - 1, M_OBS)).Locked = True
+        Next r
+        Proteger wsM
+    End If
+End Sub
+
+' Ordena en memoria las filas de PARA DEVOLUCIÓN por RUT del deudor, N° de devolución y folio (el orden de los archivadores)
+Private Sub OrdenarPdev(ByRef a() As Variant, ByVal n As Long)
+    Dim clave() As String, orden() As Long, b() As Variant, tmp As Long, i As Long, j As Long, k As Long
+    If n < 2 Then Exit Sub
+    ReDim clave(1 To n): ReDim orden(1 To n): ReDim b(1 To n, 1 To NC_PDEV)
+    For i = 1 To n
+        clave(i) = Right$("000000000000" & Txt(a(i, C_RUT)), 12) & Right$("0000000000" & Txt(a(i, C_PD_NDEV)), 10) & Right$("0000000000" & KeyFolio(a(i, C_FOLIO)), 10)
+        orden(i) = i
+    Next i
+    For i = 2 To n
+        tmp = orden(i)
+        j = i - 1
+        Do While j >= 1
+            If clave(orden(j)) <= clave(tmp) Then Exit Do
+            orden(j + 1) = orden(j)
+            j = j - 1
+        Loop
+        orden(j + 1) = tmp
+    Next i
+    For i = 1 To n
+        For k = 1 To NC_PDEV: b(i, k) = a(orden(i), k): Next k
+    Next i
+    For i = 1 To n
+        For k = 1 To NC_PDEV: a(i, k) = b(i, k): Next k
+    Next i
+End Sub
+
+'==============================================================================
+' ENTREGAR (viene un cliente): trabaja sobre la hoja PARA DEVOLUCIÓN
+'   Una caja de búsqueda (B5): RUT, folio o N° de documento. La lista trae TODO lo que está PARA DEVOLUCIÓN de ese RUT, ya marcado «SÍ».
+'   Se anota UNA vez quién retira (nombre, RUT, en calidad de, fecha) y REGISTRAR ENTREGA lo pasa a HISTORIAL BAJAS (motivo DEVOLUCIÓN).
+'==============================================================================
+Private Sub ListarEntrega(ByVal modo As Long)
+    Dim ws As Worksheet, wsP As Worksheet, p As Variant, nP As Long, entrada As String, s As String, cuerpo As String, enfoque As String
+    Dim r As Long, n As Long, i As Long, j As Long, modoB As Long, nTot As Long, deudor1 As String, tmp As Long, ok As Boolean
+    Dim fil(1 To 300) As Long, clave(1 To 300) As String, orden(1 To 300) As Long, sal(1 To 300, 1 To 8) As Variant
+    Dim dP As Object, out() As Variant, ndev As String, etapa As String, msgErr As String, numErr As Long, fd As Double, okF As Boolean
+    Dim rutK As String
+
+    On Error GoTo Fallo
+    etapa = "leyendo PARA DEVOLUCIÓN"
+    Set ws = Hoja(H_VENT): Set wsP = Hoja(H_PDEV)
+    nP = NumFilas(wsP)
+    If nP > 0 Then p = Leer(wsP, NC_PDEV)
+
+    If modo = 2 Then
+        For r = 1 To nP
+            nTot = nTot + 1
+            If n < 300 Then
+                n = n + 1
+                fil(n) = r
+            End If
+        Next r
+    Else
+        entrada = Txt(ws.Range(V_BUSCA).Value2)
+        If entrada = "" Then
+            MensajeEnt "Escribe el RUT de la empresa, un folio o el N° de documento (celda " & V_BUSCA & ") y presiona BUSCAR.", 2
+            Exit Sub
+        End If
+        s = RutPlano(entrada)
+        If InStr(entrada, "-") > 0 Or Right$(s, 1) = "K" Then
+            modoB = 1                                        ' RUT
+        ElseIf Not (s Like "*[!0-9]*") And Len(s) > 0 Then
+            Set dP = DicFolios(wsP)
+            If dP.Exists(KeyFolio(s)) Then
+                modoB = 2                                    ' folio
+            ElseIf Len(s) >= 8 And RutValido(s) Then
+                modoB = 1
+            Else
+                modoB = 3                                    ' N° de documento de devolución
+            End If
+        Else
+            MensajeEnt "No entiendo «" & entrada & "»: escribe un RUT (por ejemplo 76.000.000-0), un folio o el N° de documento.", 2
+            Exit Sub
+        End If
+        etapa = "buscando en PARA DEVOLUCIÓN"
+        If modoB = 2 Then
+            enfoque = KeyFolio(s)
+            For r = 1 To nP
+                If KeyFolio(p(r, C_FOLIO)) = enfoque Then
+                    cuerpo = Txt(p(r, C_RUT))
+                    Exit For
+                End If
+            Next r
+        ElseIf modoB = 1 Then
+            cuerpo = Left$(s, Len(s) - 1)
+            If cuerpo Like "*[!0-9]*" Or Len(cuerpo) = 0 Then
+                MensajeEnt "El RUT debe llevar solo números y el dígito verificador (por ejemplo 76.000.000-0).", 2
+                Exit Sub
+            End If
+            cuerpo = CStr(CDbl(cuerpo))
+        End If
+        For r = 1 To nP
+            If modoB = 3 Then
+                ok = (UCase$(Txt(p(r, C_PD_NDEV))) = UCase$(entrada))
+            Else
+                ok = (Txt(p(r, C_RUT)) = cuerpo)
+            End If
+            If ok Then
+                nTot = nTot + 1
+                If n < 300 Then
+                    n = n + 1
+                    fil(n) = r
+                End If
+            End If
+        Next r
+    End If
+
+    etapa = "armando la lista"
+    For i = 1 To n
+        r = fil(i)
+        sal(i, 1) = Empty
+        If modo <> 2 Then sal(i, 1) = "SÍ"
+        If EsFolioNumerico(KeyFolio(p(r, C_FOLIO))) Then
+            sal(i, 2) = CDbl(KeyFolio(p(r, C_FOLIO)))
+        Else
+            sal(i, 2) = Txt(p(r, C_FOLIO))
+        End If
+        sal(i, 3) = ValCelda(Txt(p(r, 4)))
+        sal(i, 4) = ValCelda(Txt(p(r, 7)))
+        sal(i, 5) = ValCelda(Txt(p(r, C_RUT)) & "-" & Txt(p(r, 6)))
+        If Num(p(r, C_MONTO)) <> 0 Then sal(i, 6) = Num(p(r, C_MONTO))
+        ndev = Txt(p(r, C_PD_NDEV))
+        fd = AFecha(p(r, C_PD_FECHA), okF)
+        sal(i, 7) = ValCelda("N° " & ndev & " · " & Txt(p(r, C_PD_TIPO)) & IIf(okF, " · " & Format(fd, "dd-mm-yyyy"), ""))
+        sal(i, 8) = ESTADO_PEND & IIf(Txt(p(r, C_PD_OBS)) <> "", " · " & Txt(p(r, C_PD_OBS)), "")
+        If deudor1 = "" Then deudor1 = Txt(p(r, 7))
+        rutK = Right$("000000000000" & Txt(p(r, C_RUT)), 12)
+        If modo = 2 Then
+            clave(i) = rutK & Right$("0000000000" & ndev, 10) & Right$("0000000000" & KeyFolio(p(r, C_FOLIO)), 10)
+        Else
+            clave(i) = IIf(KeyFolio(p(r, C_FOLIO)) = enfoque, "0", "1") & Right$("0000000000" & ndev, 10) & Right$("0000000000" & KeyFolio(p(r, C_FOLIO)), 10)
+        End If
+        orden(i) = i
+    Next i
+    For i = 2 To n                                           ' lo buscado primero; luego por N° de devolución y folio (o por RUT en la lista general)
+        tmp = orden(i)
+        j = i - 1
+        Do While j >= 1
+            If clave(orden(j)) <= clave(tmp) Then Exit Do
+            orden(j + 1) = orden(j)
+            j = j - 1
+        Loop
+        orden(j + 1) = tmp
+    Next i
+
+    etapa = "mostrando la lista"
+    Application.EnableEvents = False
+    Desproteger ws
+    ws.Range(ws.Cells(V_INI, 1), ws.Cells(V_MAX, 8)).ClearContents
+    If n > 0 Then
+        ReDim out(1 To n, 1 To 8)
+        For i = 1 To n
+            For j = 1 To 8: out(i, j) = sal(orden(i), j): Next j
+        Next i
+        ws.Cells(V_INI, 1).Resize(n, 8).Value2 = out
+        On Error Resume Next
+        ws.Rows(V_INI & ":" & (V_INI + n - 1)).AutoFit
+        On Error GoTo Fallo
+    End If
+    If Txt(ws.Range(V_FECHA).Value2) = "" Then ws.Range(V_FECHA).Value2 = CDbl(Date)
+    Proteger ws
+    Application.EnableEvents = True
+
+    If n = 0 Then
+        If modo = 2 Then
+            MensajeEnt "No hay boletas PARA DEVOLUCIÓN. Pasan aquí al registrar una DEVOLUCIÓN en REGISTRAR.", 0
+        ElseIf modoB = 3 Then
+            MensajeEnt "No hay boletas PARA DEVOLUCIÓN con el documento N° " & entrada & ". ¿Ya se retiraron o falta registrar el correo en REGISTRAR?", 2
+        Else
+            MensajeEnt "No hay boletas PARA DEVOLUCIÓN con el RUT " & Txt(ws.Range(V_BUSCA).Value2) & ". Si están EN CUSTODIA, primero registra el correo de devolución en REGISTRAR.", 2
+        End If
+    ElseIf modo = 2 Then
+        MensajeEnt nTot & " boleta(s) PARA DEVOLUCIÓN en total" & IIf(nTot > 300, " (se muestran las primeras 300)", "") & "   |   Escribe «SÍ» en Entregar a las que salen, anota quién retira y presiona REGISTRAR ENTREGA.", 1
+    Else
+        MensajeEnt deudor1 & "  ·  " & n & " boleta(s) PARA DEVOLUCIÓN" & IIf(nTot > 300, "  (se muestran las primeras 300)", "") & _
+                   "   |   Todas vienen marcadas «SÍ» (cambia a NO la que no se lleva). Anota quién retira y presiona REGISTRAR ENTREGA.", 1
+        Foco ws, V_NOM
+    End If
+    Exit Sub
+
+Fallo:
+    numErr = Err.Number: msgErr = Err.Description
+    On Error Resume Next
+    Application.EnableEvents = True
+    ProtegerTodas
+    Msj "No se pudo buscar." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr, vbCritical, "Error · v" & VERSION_MACRO
+End Sub
+
+' Botón REGISTRAR ENTREGA: pasa a HISTORIAL BAJAS (motivo DEVOLUCIÓN) todas las boletas marcadas «SÍ», con quién retira, su RUT, en calidad de y la fecha
+Public Sub RegistrarEntrega()
+    Dim ws As Worksheet, wsP As Worksheet, wsH As Worksheet, wsM As Worksheet, v As Variant, u As Long, i As Long, j As Long, k As String, si As Long
+    Dim nombre As String, rutRet As String, calidad As String, fecha As Double, ok As Boolean, hoy As Double, marca As String, malas As String
+    Dim p As Variant, nP As Long, dP As Object, dQuitar As Object, hist() As Variant, keep() As Variant, bit() As Variant
+    Dim nMarc As Long, nKeep As Long, filaM As Long, rutaResp As String, txtCierre As String, quien As String, obsP As String, kMarc() As String
+    Dim etapa As String, msgErr As String, numErr As Long
+
+    On Error GoTo Fallo
+    etapa = "leyendo los datos de quien retira"
+    Set ws = Hoja(H_VENT): Set wsP = Hoja(H_PDEV): Set wsH = Hoja(H_HIST): Set wsM = Hoja(H_MOV)
+    nombre = Txt(ws.Range(V_NOM).Value2): rutRet = Txt(ws.Range(V_RRUT).Value2): calidad = Txt(ws.Range(V_CALIDAD).Value2)
+    fecha = AFecha(ws.Range(V_FECHA).Value2, ok)
+    hoy = CDbl(Date)
+    If nombre = "" Or rutRet = "" Then
+        MensajeEnt "Anota el nombre y el RUT de quien retira.", 2
+        Exit Sub
+    End If
+    If Not ok Then
+        MensajeEnt "La fecha de retiro no es válida.", 2
+        Exit Sub
+    End If
+    If fecha > hoy Then
+        MensajeEnt "La fecha de retiro está en el futuro: revísala.", 2
+        Exit Sub
+    End If
+    u = ws.Cells(ws.Rows.Count, 2).End(xlUp).Row
+    If u < V_INI Then
+        MensajeEnt "Primero busca las boletas (RUT, folio o N° de documento) o presiona VER TODO PARA DEVOLUCIÓN.", 2
+        Exit Sub
+    End If
+    v = ws.Range(ws.Cells(V_INI, 1), ws.Cells(u, 8)).Value2
+
+    etapa = "revisando las boletas marcadas"
+    nP = NumFilas(wsP)
+    If nP = 0 Then
+        MensajeEnt "No hay boletas PARA DEVOLUCIÓN.", 2
+        Exit Sub
+    End If
+    p = Leer(wsP, NC_PDEV)
+    Set dP = NuevoDic(): Set dQuitar = NuevoDic()
+    For i = 1 To nP
+        k = KeyFolio(p(i, C_FOLIO))
+        If k <> "" Then
+            If Not dP.Exists(k) Then dP.Add k, i
+        End If
+    Next i
+    ReDim hist(1 To u - V_INI + 1, 1 To NC_HIST): ReDim kMarc(1 To u - V_INI + 1)
+    quien = nombre & " (RUT " & rutRet & IIf(calidad <> "", ", " & LCase$(calidad), "") & ")"
+    For i = 1 To u - V_INI + 1
+        marca = Norm(v(i, 1))
+        If marca = "SI" Or marca = "S" Or marca = "X" Then
+            k = KeyFolio(v(i, 2))
+            If dP.Exists(k) And Not dQuitar.Exists(k) Then
+                nMarc = nMarc + 1
+                dQuitar.Add k, nMarc
+                kMarc(nMarc) = k
+                si = CLng(dP(k))
+                For j = 1 To NDAT: hist(nMarc, j) = p(si, j): Next j
+                hist(nMarc, C_BAJ_FING) = p(si, C_CUST_FING)
+                hist(nMarc, C_BAJ_PER) = p(si, C_CUST_PER)
+                hist(nMarc, C_HIST_FBAJA) = fecha
+                hist(nMarc, C_HIST_PERBAJA) = NombreMes(CDate(fecha))
+                If Txt(p(si, C_PD_TIPO)) = "PRÓRROGA" Then hist(nMarc, C_HIST_MOTIVO) = "PRÓRROGA" Else hist(nMarc, C_HIST_MOTIVO) = "DEVOLUCIÓN"
+                obsP = "Devolución N° " & Txt(p(si, C_PD_NDEV)) & " · retiró " & quien & " el " & Format(fecha, "dd-mm-yyyy")
+                If Txt(p(si, C_PD_OBS)) <> "" Then obsP = obsP & " · " & Txt(p(si, C_PD_OBS))
+                hist(nMarc, C_HIST_OBS) = obsP
+            Else
+                malas = malas & " " & k
+            End If
+        End If
+    Next i
+    If malas <> "" Then
+        MensajeEnt "Estos folios no están PARA DEVOLUCIÓN (o están repetidos). Cambia a NO o borra la marca de:" & malas, 2
+        Exit Sub
+    End If
+    If nMarc = 0 Then
+        MensajeEnt "No hay boletas marcadas. Escribe «SÍ» en la columna Entregar de las que salen.", 2
+        Exit Sub
+    End If
+    If Msj("Se entregarán " & nMarc & " boleta(s):" & vbCrLf & vbCrLf & "   Retira: " & quien & vbCrLf & _
+           "   Fecha: " & Format(fecha, "dd-mm-yyyy") & vbCrLf & vbCrLf & "Quedarán RETIRADAS y pasarán a HISTORIAL BAJAS. ¿Confirmas?", vbQuestion + vbYesNo, "Registrar entrega") = vbNo Then Exit Sub
+
+    etapa = "guardando el respaldo"
+    If Not Respaldo("antes_entrega", rutaResp) Then Exit Sub
+
+    ' --- datos del comprobante (antes de mover las boletas)
+    cN = nMarc: cRetira = nombre: cRRut = rutRet: cCalidad = calidad: cFecha = fecha
+    ReDim cFolio(1 To nMarc): ReDim cDoc(1 To nMarc): ReDim cNdev(1 To nMarc): ReDim cMonto(1 To nMarc)
+    ReDim bit(1 To nMarc, 1 To NC_MOV)
+    txtCierre = Format(Date, "dd-mm-yyyy") & " · entrega a cliente"
+    For i = 1 To nMarc
+        k = kMarc(i)
+        si = CLng(dP(k))
+        cFolio(i) = k
+        cNdev(i) = Txt(p(si, C_PD_NDEV))
+        cMonto(i) = Num(p(si, C_MONTO))
+        cDoc(i) = Txt(p(si, 4)) & " · " & Txt(p(si, C_DOCTO)) & " · " & Txt(p(si, 7))
+        bit(i, M_FECHA) = fecha
+        bit(i, M_TIPO) = "DEVOLUCIÓN"
+        bit(i, M_NDOC) = p(si, C_PD_NDEV)
+        bit(i, M_FOLIO) = IIf(EsFolioNumerico(k), CDbl(k), k)
+        bit(i, M_FRETIRO) = fecha
+        bit(i, M_RETIRA) = nombre
+        bit(i, M_RETIRARUT) = rutRet
+        bit(i, M_OBS) = IIf(calidad <> "", "En calidad de " & LCase$(calidad), "Entrega a cliente")
+        bit(i, M_ESTADO) = ESTADO_RET
+        bit(i, M_DOC) = TextoDocFila(p, si)
+        bit(i, M_GLOBAL) = "Salida registrada"
+        bit(i, M_CIERRE) = txtCierre
+    Next i
+
+    etapa = "pasando las boletas al HISTORIAL BAJAS"
+    Application.EnableEvents = False
+    Desproteger wsH
+    QuitarFiltros wsH
+    EscribirBloques wsH, UltimaFila(wsH) + 1, hist, nMarc, NC_HIST
+    AplicarFiltro wsH, NC_HIST
+    Proteger wsH
+
+    etapa = "quitando las boletas de PARA DEVOLUCIÓN"
+    ReDim keep(1 To nP, 1 To NC_PDEV)
+    For i = 1 To nP
+        If Not dQuitar.Exists(KeyFolio(p(i, C_FOLIO))) Then
+            nKeep = nKeep + 1
+            For j = 1 To NC_PDEV: keep(nKeep, j) = p(i, j): Next j
+        End If
+    Next i
+    If nP - nKeep <> nMarc Then Err.Raise vbObjectError + 31, , "Las boletas entregadas (" & nMarc & ") no coinciden con las que se quitan de PARA DEVOLUCIÓN (" & (nP - nKeep) & ")."
+    Desproteger wsP
+    Escribir wsP, keep, nKeep, NC_PDEV
+    Proteger wsP
+
+    etapa = "anotando la entrega en la bitácora"
+    filaM = UltimaFilaDatos(wsM, M_OBS, MOV_INI) + 1
+    If filaM + nMarc - 1 > FILA_MAX_MOV Then Err.Raise vbObjectError + 32, , "La bitácora llegó a su límite de filas. Cierra el mes para liberar espacio."
+    Desproteger wsM
+    For i = 1 To nMarc
+        For j = 1 To NC_MOV
+            If VarType(bit(i, j)) = vbString Then bit(i, j) = TextoSeguro(CStr(bit(i, j)))
+        Next j
+    Next i
+    wsM.Cells(filaM, 1).Resize(nMarc, NC_MOV).Value2 = bit
+    wsM.Range(wsM.Cells(filaM, 1), wsM.Cells(filaM + nMarc - 1, M_OBS)).Locked = True
+    Proteger wsM
+    Application.EnableEvents = True
+
+    etapa = "actualizando los indicadores"
+    ActualizarIndicadores
+    ListarEntrega IIf(Txt(ws.Range(V_BUSCA).Value2) = "", 2, 1)
+    MensajeEnt "Listo: " & nMarc & " boleta(s) entregadas a " & quien & " el " & Format(fecha, "dd-mm-yyyy") & ". Quedaron RETIRADAS en el HISTORIAL BAJAS.", 1
+    If Msj("Entrega registrada (" & nMarc & " boletas)." & vbCrLf & vbCrLf & "¿Imprimir el comprobante para firmar?", vbQuestion + vbYesNo, "Comprobante de entrega") = vbYes Then ImprimirComprobante
+    Exit Sub
+
+Fallo:
+    numErr = Err.Number: msgErr = Err.Description
+    On Error Resume Next
+    Application.EnableEvents = True
+    ProtegerTodas
+    Msj "No se pudo registrar la entrega." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
+        IIf(rutaResp <> "", "Para volver atrás abre el respaldo:" & vbCrLf & rutaResp, "No se alcanzó a modificar nada."), vbCritical, "Error · v" & VERSION_MACRO
+End Sub
+
+' Botón BUSCAR: lista las boletas PARA DEVOLUCIÓN del RUT, folio o N° de documento escrito
+Public Sub BuscarEntrega()
+    ListarEntrega 1
+End Sub
+
+' Botón VER TODO PARA DEVOLUCIÓN: todo lo que espera retiro, ordenado por RUT
+Public Sub VerPendientes()
+    ListarEntrega 2
+End Sub
+
+' Botón LIMPIAR de ENTREGAR
+Public Sub LimpiarEntrega()
+    Dim ws As Worksheet
+    On Error GoTo Fallo
+    Set ws = Hoja(H_VENT)
+    Application.EnableEvents = False
+    Desproteger ws
+    ws.Range(V_BUSCA).ClearContents
+    ws.Range(V_NOM).ClearContents
+    ws.Range(V_RRUT).ClearContents
+    ws.Range(V_FECHA).ClearContents
+    ws.Range(V_CALIDAD).ClearContents
+    ws.Range(ws.Cells(V_INI, 1), ws.Cells(V_MAX, 8)).ClearContents
+    Proteger ws
+    Application.EnableEvents = True
+    MensajeEnt "Escribe el RUT de la empresa, un folio o el N° de documento y presiona BUSCAR (o VER TODO PARA DEVOLUCIÓN).", 0
+    Foco ws, V_BUSCA
+    Exit Sub
+Fallo:
+    On Error Resume Next
+    Application.EnableEvents = True
+    ProtegerTodas
+    Msj "No pude limpiar la hoja." & vbCrLf & "Detalle: " & Err.Description, vbExclamation, "Error · v" & VERSION_MACRO
+End Sub
+
+' La llama la hoja ENTREGAR (Worksheet_Change): al escribir en la caja de búsqueda, lista las boletas sin presionar BUSCAR
+Public Sub EntregaCambio(ByVal Target As Range)
+    Dim ws As Worksheet
+    On Error GoTo Salida
+    Set ws = Hoja(H_VENT)
+    If Application.Intersect(Target, ws.Range(V_BUSCA)) Is Nothing Then GoTo Salida
+    If Txt(ws.Range(V_BUSCA).Value2) = "" Then GoTo Salida
+    Application.EnableEvents = False
+    ListarEntrega 1
+Salida:
+    On Error Resume Next
+    Application.EnableEvents = True
+End Sub
+
+' Texto «emisor · deudor (RUT) · monto» de una fila de la hoja PARA DEVOLUCIÓN ya leída en memoria
+Private Function TextoDocFila(a As Variant, ByVal i As Long) As String
+    TextoDocFila = Left$(Txt(a(i, 4)), 28) & " · " & Left$(Txt(a(i, 7)), 34) & " (RUT " & Txt(a(i, C_RUT)) & "-" & Txt(a(i, 6)) & ") · $ " & FmtMiles(Num(a(i, C_MONTO)))
+End Function
+
+' Botón COMPROBANTE de ENTREGAR: vuelve a imprimir el de la última entrega
+Public Sub ReimprimirComprobante()
+    If cN = 0 Then
+        Msj "Todavía no hay una entrega registrada en esta sesión." & vbCrLf & "El comprobante se ofrece al terminar REGISTRAR ENTREGA.", vbInformation, TIT
+        Exit Sub
+    End If
+    ImprimirComprobante
+End Sub
+
+' Comprobante de entrega (Carta vertical) con las boletas entregadas, quién retira y espacio para las firmas
+Private Sub ImprimirComprobante()
+    Dim wsP As Worksheet, i As Long, f As Long, total As Double, rutaPdf As String, etapa As String, msgErr As String, numErr As Long
+    On Error GoTo Fallo
+    etapa = "creando la hoja de impresión"
+    Acelerar True
+    BorrarHojaImpresion
+    Set wsP = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    wsP.Name = HOJA_IMPRESION
+    wsP.Range("A1").Value = "COMPROBANTE DE ENTREGA DE DOCUMENTOS EN GARANTÍA"
+    wsP.Range("A2").Value = "Tesorería SERVIU Metropolitano · Control de Custodia de Garantías"
+    wsP.Range("A4").Value = "Fecha de entrega:": wsP.Range("C4").Value = Format(cFecha, "dd-mm-yyyy")
+    wsP.Range("A5").Value = "Retira:": wsP.Range("C5").Value = cRetira
+    wsP.Range("A6").Value = "RUT:": wsP.Range("C6").Value = "'" & cRRut
+    wsP.Range("A7").Value = "En calidad de:": wsP.Range("C7").Value = IIf(cCalidad <> "", cCalidad, "(no indicado)")
+    wsP.Range("A9").Value = "N° devolución": wsP.Range("B9").Value = "Folio": wsP.Range("C9").Value = "Documento (emisor · N° · deudor)": wsP.Range("D9").Value = "Monto en pesos"
+    f = 10
+    For i = 1 To cN
+        wsP.Cells(f, 1).Value = "'" & cNdev(i)
+        wsP.Cells(f, 2).Value = "'" & cFolio(i)
+        wsP.Cells(f, 3).Value = "'" & cDoc(i)
+        wsP.Cells(f, 4).Value = cMonto(i)
+        total = total + cMonto(i)
+        f = f + 1
+    Next i
+    wsP.Cells(f, 1).Value = "Total: " & cN & " documento(s)"
+    wsP.Cells(f, 4).Value = total
+    wsP.Cells(f + 1, 1).Value = "Declaro haber recibido conforme los documentos individualizados."
+    wsP.Cells(f + 4, 1).Value = "______________________________"
+    wsP.Cells(f + 4, 3).Value = "______________________________"
+    wsP.Cells(f + 5, 1).Value = "Firma de quien retira"
+    wsP.Cells(f + 5, 3).Value = "Tesorería (entrega)"
+    wsP.Columns(1).ColumnWidth = 14: wsP.Columns(2).ColumnWidth = 11: wsP.Columns(3).ColumnWidth = 60: wsP.Columns(4).ColumnWidth = 16
+    wsP.Range("A1").Font.Bold = True: wsP.Range("A1").Font.Size = 14
+    wsP.Range("A2").Font.Italic = True
+    wsP.Range("A4:A7").Font.Bold = True
+    With wsP.Range(wsP.Cells(9, 1), wsP.Cells(9, 4))
+        .Font.Bold = True
+        .Font.Color = RGB(255, 255, 255)
+        .Interior.Color = RGB(31, 56, 100)
+    End With
+    With wsP.Range(wsP.Cells(9, 1), wsP.Cells(f, 4))
+        .Borders.LineStyle = xlContinuous
+        .Borders.Color = RGB(128, 128, 128)
+        .VerticalAlignment = xlCenter
+    End With
+    wsP.Range(wsP.Cells(10, 4), wsP.Cells(f, 4)).NumberFormat = "#,##0"
+    wsP.Range(wsP.Cells(f, 1), wsP.Cells(f, 4)).Font.Bold = True
+    On Error Resume Next
+    With wsP.PageSetup
+        .PaperSize = xlPaperLetter
+        .Orientation = xlPortrait
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+    End With
+    Err.Clear
+    On Error GoTo Fallo
+    Acelerar False
+    If gModoPrueba Then
+        gUltimoMensaje = "Comprobante | boletas=" & cN
+    Else
+        etapa = "mostrando la vista previa (¿hay una impresora instalada?)"
+        On Error Resume Next
+        wsP.PrintPreview
+        If Err.Number <> 0 Then
+            Err.Clear
+            On Error GoTo Fallo
+            rutaPdf = RutaPdfArqueo()
+            rutaPdf = Replace(rutaPdf, "Lista de arqueo POR ARQUEAR", "Comprobante de entrega")
+            wsP.ExportAsFixedFormat Type:=xlTypePDF, Filename:=rutaPdf, Quality:=xlQualityStandard, OpenAfterPublish:=True
+            Msj "No pude abrir la vista previa, así que guardé el comprobante en PDF:" & vbCrLf & vbCrLf & rutaPdf, vbInformation, TIT
+        End If
+        On Error GoTo Fallo
+    End If
+    BorrarHojaImpresion
+    Exit Sub
+Fallo:
+    numErr = Err.Number: msgErr = Err.Description
+    On Error Resume Next
+    Acelerar False
+    BorrarHojaImpresion
+    ProtegerTodas
+    Msj "No se pudo preparar el comprobante." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
+        "La entrega SÍ quedó registrada.", vbExclamation, "Comprobante · v" & VERSION_MACRO
+End Sub
+
+'==============================================================================
+' INICIO: escribir el RUT del cliente y llegar directo a la lista para entregar
+'==============================================================================
+Public Sub InicioCambio(ByVal Target As Range)
+    Dim wsI As Worksheet, wsE As Worksheet, v As String
+    On Error GoTo Salida
+    Set wsI = Hoja(H_INICIO)
+    If Application.Intersect(Target, wsI.Range(K_RUT)) Is Nothing Then GoTo Salida
+    v = Txt(wsI.Range(K_RUT).Value2)
+    If v = "" Then GoTo Salida
+    Application.EnableEvents = False
+    Set wsE = Hoja(H_VENT)
+    Desproteger wsE
+    wsE.Range(V_BUSCA).Value2 = TextoSeguro(v)
+    Proteger wsE
+    Desproteger wsI
+    wsI.Range(K_RUT).ClearContents
+    Proteger wsI
+    Application.Goto wsE.Range("A1"), True
+    ListarEntrega 1
+Salida:
+    On Error Resume Next
+    Application.EnableEvents = True
+End Sub
+
+' Botón «BUSCAR» de INICIO por si el evento de Excel no responde: toma el RUT escrito en INICIO
+Public Sub EntregarDesdeInicio()
+    Dim v As String
+    v = Txt(Hoja(H_INICIO).Range(K_RUT).Value2)
+    If v = "" Then
+        Msj "Escribe primero el RUT (o el folio) del cliente en la celda amarilla de INICIO.", vbInformation, TIT
+        Exit Sub
+    End If
+    InicioCambio Hoja(H_INICIO).Range(K_RUT)
+End Sub
+
+'==============================================================================
+' INFORMES: la hoja se llena con una macro (sin fórmulas). Histórico mensual: se guarda una fila al CERRAR MES.
+'==============================================================================
+Private Function NombreProducto(ByVal t As Long) As String
+    Select Case t
+        Case 1: NombreProducto = "1 · Boleta de garantía"
+        Case 2: NombreProducto = "2 · Depósito a plazo"
+        Case 3: NombreProducto = "3 · Garantía por daños a terceros / responsabilidad civil"
+        Case 4: NombreProducto = "4 · Vale vista"
+        Case 5: NombreProducto = "5 · Certificado de fianza"
+        Case 6: NombreProducto = "6 · Depósito a la vista"
+        Case 8: NombreProducto = "8 · Pagaré"
+        Case 9: NombreProducto = "9 · Póliza de garantía (cumplimiento)"
+        Case Else: NombreProducto = t & " · Otro código"
+    End Select
+End Function
+
+' Pone en una tabla de «mejores N» las llaves de un diccionario clave -> Array(boletas, monto), de mayor a menor número de boletas
+Private Sub PonerTop(ws As Worksheet, ByVal fila0 As Long, ByVal nFilas As Long, d As Object, ByVal conRut As Boolean)
+    Dim ks As Variant, i As Long, j As Long, mejor As Long, kMejor As String, v As Variant, usadas As Object
+    Set usadas = NuevoDic()
+    ks = d.Keys
+    ws.Range(ws.Cells(fila0, 1), ws.Cells(fila0 + nFilas - 1, 3)).ClearContents
+    For i = 1 To nFilas
+        mejor = 0: kMejor = ""
+        For j = 0 To d.Count - 1
+            If Not usadas.Exists(CStr(ks(j))) Then
+                v = d(ks(j))
+                If CLng(v(0)) > mejor Then mejor = CLng(v(0)): kMejor = CStr(ks(j))
+            End If
+        Next j
+        If kMejor = "" Then Exit For
+        usadas.Add kMejor, 1
+        v = d(kMejor)
+        ws.Cells(fila0 + i - 1, 1).Value2 = TextoSeguro(kMejor)
+        ws.Cells(fila0 + i - 1, 2).Value2 = v(0)
+        ws.Cells(fila0 + i - 1, 3).Value2 = v(1)
+    Next i
+End Sub
+
+Private Sub SumarDic(d As Object, ByVal clave As String, ByVal monto As Double)
+    Dim v As Variant
+    If d.Exists(clave) Then
+        v = d(clave)
+        v(0) = v(0) + 1
+        v(1) = v(1) + monto
+        d(clave) = v
+    Else
+        d.Add clave, Array(1, monto)
+    End If
+End Sub
+
+Public Sub ActualizarInformes()
+    Dim ws As Worksheet, wsC As Worksheet, wsP As Worksheet, wsH As Worksheet, wsG As Worksheet, wsI As Worksheet, wsB As Worksheet, wsA As Worksheet
+    Dim c As Variant, p As Variant, h As Variant, nC As Long, nP As Long, nH As Long, r As Long, t As Long, corte As Double, dias As Double, ok As Boolean
+    Dim prodN(0 To 9) As Long, prodM(0 To 9) As Double, vN(1 To 7) As Long, vM(1 To 7) As Double, mN0 As Double, mP As Double
+    Dim dEmi As Object, dDeu As Object, dRut As Object, dRutDeu As Object, k As String, mot As String, perMes As String, nVig As Long, nRutDist As Long
+    Dim motMes(1 To 6) As Long, motTot(1 To 6) As Long, im As Long, etapa As String, msgErr As String, numErr As Long, mon As Double, tmp As Variant
+
+    On Error GoTo Fallo
+    etapa = "leyendo las hojas"
+    Set ws = Hoja(H_INF): Set wsC = Hoja(H_CUST): Set wsP = Hoja(H_PDEV): Set wsH = Hoja(H_HIST): Set wsG = Hoja(H_GLOBAL): Set wsI = Hoja(H_INC)
+    Set wsB = Hoja(H_BAJ): Set wsA = Hoja(H_ARQ)
+    Acelerar True
+    corte = FechaCorte()
+    perMes = NombreMes(Date)
+    nC = NumFilas(wsC): nP = NumFilas(wsP): nH = NumFilas(wsH)
+    If nC > 0 Then c = Leer(wsC, NC_CUST)
+    If nP > 0 Then p = Leer(wsP, NC_PDEV)
+    If nH > 0 Then h = Leer(wsH, NC_HIST)
+    Set dEmi = NuevoDic(): Set dDeu = NuevoDic(): Set dRut = NuevoDic(): Set dRutDeu = NuevoDic()
+
+    etapa = "contando CUSTODIA"
+    For r = 1 To nC
+        mon = Num(c(r, C_MONTO))
+        mN0 = mN0 + mon
+        If IsNumeric(c(r, 2)) Then t = CLng(Num(c(r, 2))) Else t = 0
+        If t < 0 Or t > 9 Then t = 0
+        prodN(t) = prodN(t) + 1: prodM(t) = prodM(t) + mon
+        SumarDic dEmi, Txt(c(r, 4)), mon
+        SumarDic dDeu, Txt(c(r, 7)), mon
+        dias = AFecha(c(r, C_FTERM), ok)
+        If Not ok Then
+            vN(7) = vN(7) + 1: vM(7) = vM(7) + mon
+        Else
+            dias = dias - corte
+            If dias <= 0 Then
+                t = 1
+            ElseIf dias <= 30 Then
+                t = 2
+            ElseIf dias <= 60 Then
+                t = 3
+            ElseIf dias <= 90 Then
+                t = 4
+            ElseIf dias <= 180 Then
+                t = 5
+            Else
+                t = 6
+            End If
+            vN(t) = vN(t) + 1: vM(t) = vM(t) + mon
+        End If
+    Next r
+    etapa = "contando PARA DEVOLUCIÓN"
+    For r = 1 To nP
+        mon = Num(p(r, C_MONTO))
+        mP = mP + mon
+        k = Txt(p(r, C_RUT)) & "-" & Txt(p(r, 6)) & " · " & Txt(p(r, 7))
+        SumarDic dRut, k, mon
+    Next r
+    etapa = "contando el HISTORIAL BAJAS"
+    For r = 1 To nH
+        mot = UCase$(Txt(h(r, C_HIST_MOTIVO)))
+        Select Case mot
+            Case "DEVOLUCIÓN", "DEVOLUCION": im = 1
+            Case "COBRO": im = 2
+            Case "PRÓRROGA", "PRORROGA": im = 3
+            Case "CANJE": im = 4
+            Case "REFOLIADO": im = 5
+            Case Else: im = 6
+        End Select
+        motTot(im) = motTot(im) + 1
+        If Txt(h(r, C_HIST_PERBAJA)) = perMes Then motMes(im) = motMes(im) + 1
+    Next r
+    nVig = 0
+    If NumFilas(wsI) > 0 Then
+        tmp = LeerColumna(wsI, C_INC_ESTADO, FILA_INI, FILA_INI + NumFilas(wsI) - 1)
+        For r = 1 To NumFilas(wsI)
+            If UCase$(Txt(tmp(r, 1))) = "VIGENTE" Then nVig = nVig + 1
+        Next r
+    End If
+    AnalizarBitacora
+
+    etapa = "escribiendo INFORMES"
+    Application.EnableEvents = False
+    Desproteger ws
+    ws.Range("A2").Value = "Actualizado el " & Format(Now, "dd-mm-yyyy hh:nn") & " · corte de la GLOBAL: " & Format(corte, "dd-mm-yyyy") & " · mes en curso: " & perMes
+    ws.Cells(INF_HOY, 2).Value2 = nC: ws.Cells(INF_HOY, 3).Value2 = mN0: ws.Cells(INF_HOY, 4).Value2 = "boletas en las cajas fuertes"
+    ws.Cells(INF_HOY + 1, 2).Value2 = nP: ws.Cells(INF_HOY + 1, 3).Value2 = mP: ws.Cells(INF_HOY + 1, 4).Value2 = dRut.Count & " RUT distintos"
+    ws.Cells(INF_HOY + 2, 2).Value2 = mNIng + mNRei + mNPro: ws.Cells(INF_HOY + 2, 3).Value2 = Empty: ws.Cells(INF_HOY + 2, 4).Value2 = "ingresos, reingresos y prórrogas nuevas que entran con CERRAR MES"
+    ws.Cells(INF_HOY + 3, 2).Value2 = nVig: ws.Cells(INF_HOY + 3, 3).Value2 = Empty: ws.Cells(INF_HOY + 3, 4).Value2 = "no encontradas en el arqueo, siguen vigentes"
+    ws.Cells(INF_HOY + 4, 2).Value2 = NumFilas(wsB): ws.Cells(INF_HOY + 4, 3).Value2 = Empty: ws.Cells(INF_HOY + 4, 4).Value2 = "salieron de la GLOBAL y falta su correo de devolución o cobro"
+    ws.Cells(INF_HOY + 5, 2).Value2 = NumFilas(wsA): ws.Cells(INF_HOY + 5, 3).Value2 = Empty: ws.Cells(INF_HOY + 5, 4).Value2 = "están en la GLOBAL y no en CUSTODIA: se buscan en las cajas"
+    ws.Cells(INF_HOY + 6, 2).Value2 = NumFilas(wsG): ws.Cells(INF_HOY + 6, 3).Value2 = Empty: ws.Cells(INF_HOY + 6, 4).Value2 = "GLOBAL de Contabilidad cargada (" & Txt(Hoja(H_INICIO).Range(K_PERIODO).Value2) & ")"
+    t = 0
+    For r = 0 To 7
+        Select Case r
+            Case 0: im = 1
+            Case 1: im = 2
+            Case 2: im = 3
+            Case 3: im = 4
+            Case 4: im = 5
+            Case 5: im = 6
+            Case 6: im = 8
+            Case Else: im = 9
+        End Select
+        ws.Cells(INF_PROD + r, 1).Value2 = NombreProducto(im)
+        ws.Cells(INF_PROD + r, 2).Value2 = prodN(im)
+        ws.Cells(INF_PROD + r, 3).Value2 = prodM(im)
+    Next r
+    ws.Cells(INF_PROD + 8, 1).Value2 = "Total EN CUSTODIA"
+    ws.Cells(INF_PROD + 8, 2).Value2 = nC: ws.Cells(INF_PROD + 8, 3).Value2 = mN0
+    For r = 1 To 7
+        ws.Cells(INF_VENC + r - 1, 2).Value2 = vN(r)
+        ws.Cells(INF_VENC + r - 1, 3).Value2 = vM(r)
+    Next r
+    For r = 1 To 6
+        ws.Cells(INF_MOT + r - 1, 2).Value2 = motMes(r)
+        ws.Cells(INF_MOT + r - 1, 3).Value2 = motTot(r)
+    Next r
+    PonerTop ws, INF_EMI, 10, dEmi, False
+    PonerTop ws, INF_DEU, 10, dDeu, False
+    PonerTop ws, INF_RUT, 10, dRut, True
+    Proteger ws
+    Application.EnableEvents = True
+    Acelerar False
+    Msj "INFORMES actualizado." & vbCrLf & vbCrLf & "EN CUSTODIA: " & FmtMiles(nC) & " boletas · PARA DEVOLUCIÓN: " & FmtMiles(nP), vbInformation, "Informes · v" & VERSION_MACRO
+    IrA H_INF
+    Exit Sub
+Fallo:
+    numErr = Err.Number: msgErr = Err.Description
+    On Error Resume Next
+    Application.EnableEvents = True
+    Acelerar False
+    ProtegerTodas
+    Msj "No se pudieron actualizar los informes." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr, vbCritical, "Error · v" & VERSION_MACRO
+End Sub
+
+' Botón IMPRIMIR de INFORMES
+Public Sub ImprimirInformes()
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = Hoja(H_INF)
+    With ws.PageSetup
+        .PaperSize = xlPaperLetter
+        .Orientation = xlPortrait
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+        .CenterFooter = "&8Tesorería SERVIU Metropolitano · Página &P de &N"
+    End With
+    Err.Clear
+    ws.PrintPreview
+    If Err.Number <> 0 Then
+        Err.Clear
+        Msj "No pude abrir la vista previa de impresión (¿hay una impresora instalada?).", vbExclamation, TIT
+    End If
+End Sub
+
+' Guarda (o actualiza) la fila del período en el histórico mensual de INFORMES. La llama CerrarMes.
+Private Sub GuardarHistorico(ByVal periodo As String)
+    Dim ws As Worksheet, wsC As Worksheet, wsP As Worksheet, wsH As Worksheet, wsI As Worksheet, v As Variant, f As Long, r As Long, mon As Double
+    Dim nC As Long, nP As Long, nH As Long, nDev As Long, nCob As Long, nIng As Long, nVig As Long, mC As Double, q As Variant, fi As Double, ok As Boolean
+    On Error GoTo Fin
+    Set ws = Hoja(H_INF): Set wsC = Hoja(H_CUST): Set wsP = Hoja(H_PDEV): Set wsH = Hoja(H_HIST): Set wsI = Hoja(H_INC)
+    nC = NumFilas(wsC): nP = NumFilas(wsP): nH = NumFilas(wsH)
+    If nC > 0 Then
+        v = Leer(wsC, NC_CUST)
+        For r = 1 To nC
+            mC = mC + Num(v(r, C_MONTO))
+            If Txt(v(r, C_CUST_PER)) = periodo Then nIng = nIng + 1
+        Next r
+    End If
+    If nH > 0 Then
+        v = Leer(wsH, NC_HIST)
+        For r = 1 To nH
+            If Txt(v(r, C_HIST_PERBAJA)) = periodo Then
+                If UCase$(Txt(v(r, C_HIST_MOTIVO))) = "COBRO" Then nCob = nCob + 1
+                If UCase$(Txt(v(r, C_HIST_MOTIVO))) = "DEVOLUCIÓN" Then nDev = nDev + 1
+            End If
+        Next r
+    End If
+    If NumFilas(wsI) > 0 Then
+        q = LeerColumna(wsI, C_INC_ESTADO, FILA_INI, FILA_INI + NumFilas(wsI) - 1)
+        For r = 1 To NumFilas(wsI)
+            If UCase$(Txt(q(r, 1))) = "VIGENTE" Then nVig = nVig + 1
+        Next r
+    End If
+    f = 0
+    For r = INF_HIS To INF_HIS + INF_HIS_N - 1
+        If Txt(ws.Cells(r, 1).Value2) = periodo Then f = r: Exit For
+        If f = 0 And Txt(ws.Cells(r, 1).Value2) = "" Then f = r: Exit For
+    Next r
+    If f = 0 Then f = INF_HIS + INF_HIS_N - 1                  ' sin espacio: se sobrescribe la última fila
+    Desproteger ws
+    ws.Cells(f, 1).Value2 = TextoSeguro(periodo)
+    ws.Cells(f, 2).Value2 = nC
+    ws.Cells(f, 3).Value2 = mC
+    ws.Cells(f, 4).Value2 = nP
+    ws.Cells(f, 5).Value2 = nDev
+    ws.Cells(f, 6).Value2 = nCob
+    ws.Cells(f, 7).Value2 = nIng
+    ws.Cells(f, 8).Value2 = nVig
+    Proteger ws
+Fin:
+    On Error Resume Next
+    Proteger ws
+End Sub
+
+'==============================================================================
+' NAVEGACIÓN v6.0 (botones de INICIO)
+'==============================================================================
+Public Sub IrParaDevolucion()
+    IrA H_PDEV
+End Sub
+Public Sub IrInformes()
+    IrA H_INF
 End Sub
 
 '==============================================================================
@@ -3214,7 +3851,9 @@ Private Sub CruzarPorArquear(ByRef nArq As Long, ByRef nPrev As Long, ByRef nRef
 
     Set wsG = Hoja(H_GLOBAL): Set wsC = Hoja(H_CUST): Set wsA = Hoja(H_ARQ): Set wsI = Hoja(H_INC)
     Set dC = NuevoDic(): Set dCDoc = NuevoDic(): Set dCDocN = NuevoDic(): Set dInc = NuevoDic(): Set dMarca = NuevoDic()
-    nArq = 0: nPrev = 0: nRef = 0: nOk = 0: nSal = 0: mExplIng = 0
+    Dim dP As Object
+    nArq = 0: nPrev = 0: nRef = 0: nOk = 0: nSal = 0: mExplIng = 0: mExplPd = 0
+    Set dP = DicFolios(Hoja(H_PDEV))               ' boletas PARA DEVOLUCIÓN (fuera de custodia; Contabilidad puede informarlas aún)
     Set dH = DicFolios(Hoja(H_HIST))               ' folios que ya salieron de custodia (aunque Contabilidad aún los informe)
     AnalizarBitacora                               ' lo que la bitácora explica no se busca en las cajas
 
@@ -3272,6 +3911,8 @@ Private Sub CruzarPorArquear(ByRef nArq As Long, ByRef nPrev As Long, ByRef nRef
         k = KeyFolio(g(r, C_FOLIO))
         If dC.Exists(k) Then
             nOk = nOk + 1
+        ElseIf dP.Exists(k) Then
+            mExplPd = mExplPd + 1                  ' PARA DEVOLUCIÓN: explicada, no hay que buscarla en las cajas
         ElseIf mEF.Exists(k) Then
             mExplIng = mExplIng + 1                ' ingreso o reingreso de la bitácora: se aplica con CERRAR MES
         ElseIf dH.Exists(k) Then
@@ -3471,10 +4112,10 @@ Private Sub ActualizarIndicadores()
     Dim nG As Long, nC As Long, nA As Long, nB As Long, nI As Long, r As Long, k As String
     Dim mG As Double, mC As Double, nMarcA As Long, nVig As Long, nRes As Long, nMarcB As Long
     Dim dC As Object, dA As Object, dV As Object, dH As Object
-    Dim enC As Long, enA As Long, enI As Long, enIenA As Long, enH As Long, sinC As Long, enB As Long
+    Dim enC As Long, enA As Long, enI As Long, enIenA As Long, enH As Long, sinC As Long, enB As Long, enP As Long, dP As Object
 
     Set dC = NuevoDic(): Set dA = NuevoDic(): Set dV = NuevoDic()
-    Set dH = DicFolios(Hoja(H_HIST))
+    Set dH = DicFolios(Hoja(H_HIST)): Set dP = DicFolios(Hoja(H_PDEV))
     AnalizarBitacora
 
     Set ws = Hoja(H_CUST): nC = NumFilas(ws)
@@ -3538,6 +4179,8 @@ Private Sub ActualizarIndicadores()
             k = KeyFolio(v(r, 1))
             If dC.Exists(k) Then
                 enC = enC + 1
+            ElseIf dP.Exists(k) Then
+                enP = enP + 1                      ' PARA DEVOLUCIÓN (Contabilidad aún la informa)
             ElseIf dA.Exists(k) Then
                 enA = enA + 1
                 If dV.Exists(k) Then enIenA = enIenA + 1
@@ -3567,7 +4210,7 @@ Private Sub ActualizarIndicadores()
         .Range(K_BAJ).Value = nB
         .Range(K_BAJ_SUB).Value = nMarcB & " marcadas para baja"
         .Range(K_CUADRA).Value = "Cuadratura GLOBAL:  " & FmtMiles(nG) & "  =  " & _
-            FmtMiles(enC) & " en CUSTODIA  +  " & IIf(enB > 0, FmtMiles(enB) & " ingresos de la bitácora  +  ", "") & FmtMiles(enA) & " por arquear  +  " & _
+            FmtMiles(enC) & " en CUSTODIA  +  " & IIf(enP > 0, FmtMiles(enP) & " para devolución  +  ", "") & IIf(enB > 0, FmtMiles(enB) & " ingresos de la bitácora  +  ", "") & FmtMiles(enA) & " por arquear  +  " & _
             FmtMiles(enI) & " incidencias" & _
             IIf(enIenA > 0, "   (" & enIenA & " vigentes ya están en POR ARQUEAR)", "") & _
             IIf(enH > 0, "   (+ " & enH & " salidas registradas)", "") & _

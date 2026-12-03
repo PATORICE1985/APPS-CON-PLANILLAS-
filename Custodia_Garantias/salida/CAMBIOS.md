@@ -1,8 +1,28 @@
 # CAMBIOS — respecto de la planilla original y del borrador `modCustodia.bas` v1.2
 
-> `PRUEBAS_V4.md` es el protocolo de pruebas en Excel real de la v3.0 (`probar.ps1` corresponde a la v2.0 y no cubre los flujos nuevos).
+> El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0.
 
-## 0. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
+## 0. Versión 6.0 (una planilla simple y cuadrada: CUSTODIA · PARA DEVOLUCIÓN · HISTORIAL)
+
+Origen: el pedido de dejar la estructura **lo más simple posible** para revisar, devolver, entregar las boletas y emitir informes, con todo cuadrado y botones coherentes; más la información de Garantías (correos, N° de devolución, archivadores por RUT) y el folio 802265, endosado para devolución.
+
+| Antes (v5.0) | Ahora (v6.0) |
+|---|---|
+| Devolución/cobro quedaban «pendientes» en la bitácora y la boleta seguía en CUSTODIA hasta CERRAR MES | **Cada boleta está en un solo lugar.** Devolución, cobro, otros y prórroga (la antigua) **mueven la boleta al registrar**; solo los ingresos y la prórroga nueva esperan a CERRAR MES (los trae la GLOBAL) |
+| No existía el concepto de «lista para entregar» | Hoja **PARA DEVOLUCIÓN**: fuera de custodia, **ordenada por RUT del deudor** (archivadores), con N° de devolución, tipo y fecha del correo. Es el único nombre para esas boletas |
+| ENTREGAR pedía registrar y luego entregar boleta por boleta | **Escribes el RUT** (en INICIO o en ENTREGAR): sale **todo lo PARA DEVOLUCIÓN de ese RUT ya marcado «SÍ»**, se entrega junto, con **comprobante** para firmar y «en calidad de» (titular / representante legal / apoderado / otro). También por folio o N° de devolución |
+| Tipos: INGRESO · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · OTRA SALIDA | Tipos: INGRESO · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · **OTROS** (Observación obligatoria). Cobro y otros son **solicitudes puntuales** |
+| Sin informes | Hoja **INFORMES** (8 bloques: situación, por producto, vencimientos, salidas por motivo, emisores, deudores, RUT PARA DEVOLUCIÓN, histórico mensual) con ACTUALIZAR e IMPRIMIR; foto mensual al CERRAR MES |
+| HISTORIAL BAJAS sin N° de devolución ni «en calidad de» | HISTORIAL BAJAS: motivo, fecha, período, quién retiró, en calidad de y N° de devolución |
+| 44 botones, INICIO con muchos caminos | **54 botones**, cada hoja con ← INICIO y solo los botones de su tarea; INICIO con la caja «¿viene un cliente? RUT» arriba, día a día (REGISTRAR · ENTREGAR · BITÁCORA), consultas (PARA DEVOLUCIÓN · INFORMES · CUSTODIA…) y los 5 pasos de fin de mes |
+
+**Carga inicial** (hecha una vez, con la planilla de Garantías ya cruzada; cada fila dice su fuente): CUSTODIA 20.214 → **19.897** · **PARA DEVOLUCIÓN 231** (230 + el folio 802265, N° 2416, endosado) · **HISTORIAL BAJAS +86** (28 enviadas a cobro, motivo COBRO; 58 devoluciones ya retiradas, motivo DEVOLUCIÓN) · 16 boletas que Garantías da por devueltas pero la GLOBAL aún informa **se quedan en CUSTODIA** (la GLOBAL manda) · 2 por verificar, también en CUSTODIA. Cuadra con la GLOBAL de octubre: 19.897 + 231 + 86 + 44 incidencias = **20.258**; montos: 3.339.498.249.334 + 11.353.506.938 + 11.615.442.090 = 3.362.467.198.362. Cobros sin fecha en las planillas (19 de 28): «Sin fecha registrada», sin inventar datos.
+
+Cambios técnicos: `modCustodia.bas` v6.0 (≈4.700 líneas): `AnalizarBitacora` + `AplicarInmediatas` (salidas al registrar), `InicioCambio` (RUT en INICIO), `EntregarDesdeInicio`, `RegistrarEntrega`/`ImprimirComprobante`/`ReimprimirComprobante`, `ActualizarInformes`/`GuardarHistorico`, `OrdenarPdev`. Hojas nuevas **PARA DEVOLUCIÓN** (Hoja11) e **INFORMES** (Hoja12); 12 hojas, 14 módulos; la carga inicial se hornea con `herramientas/sin_excel/carga_inicial.py` (no se versiona el JSON con datos de la planilla).
+
+> **Estado honesto:** armado y verificado **sin Excel**: análisis estático del VBA (0 observaciones), verificación estructural del archivo, conciliación **folio por folio** de la carga inicial (CUSTODIA + PARA DEVOLUCIÓN + HISTORIAL = CUSTODIA original; + incidencias = GLOBAL), apertura y vista previa en LibreOffice. Las macros **no se han ejecutado en Excel real**: prueba en una **copia** con `PRUEBAS_V6.md`. Lo registrado en una copia v5.x **no se traspasa** (cambió la estructura).
+
+## 0a. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
 
 Origen: error de VENTANILLA (`Select` de Range) y el pedido de «un cambio radical» para ingresar y devolver de forma más simple (aprobado con la maqueta `MAQUETA_flujo_diario_v5.pdf`).
 

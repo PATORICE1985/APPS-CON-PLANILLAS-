@@ -1,55 +1,82 @@
-# Manual — Control de Custodia de Garantías (versión 5.0)
+# Manual — Control de Custodia de Garantías (versión 6.0)
 
-> **La idea en una línea:** `CUSTODIA (foto del último arqueo) + movimientos del mes = GLOBAL de Contabilidad`.
-> El día a día se registra en dos pantallas: **REGISTRAR** (llegó un correo de Garantías) y **ENTREGAR** (viene un cliente a retirar). **MOVIMIENTOS** es la bitácora (solo lectura). **CUSTODIA no se toca durante el mes**: se actualiza al hacer el arqueo y **CERRAR MES**.
-> Todo se opera con los botones. Las hojas están protegidas (clave `tesoreria`). Para ver el proceso completo de un vistazo: `FLUJOGRAMA_PROCESO.pdf`.
+> **La idea en una línea:** cada boleta está en **un solo lugar**: `EN CUSTODIA` (cajas fuertes) · `PARA DEVOLUCIÓN` (fuera de custodia, en archivadores ordenados por RUT del deudor, esperando al cliente) · `HISTORIAL BAJAS` (ya salió: retirada, cobrada, etc.).
+> Todo se opera con botones desde **INICIO**. Las hojas están protegidas (clave `tesoreria`) y no tienen fórmulas: todo lo hacen las macros.
+> Para explicarlo a quienes lo usan: `FLUJO_SIMPLE_PARA_EL_EQUIPO.pdf`.
 
-## 1. Día a día
+## 1. Las hojas (12), en el orden de las pestañas
 
-### REGISTRAR — llegó un correo de Garantías (botón «REGISTRAR» de INICIO)
-1. **Tipo de correo** (lista), **N° del documento** de Garantías y **fecha del correo**: se anotan **una sola vez** arriba (vienen en el asunto del correo).
-2. **Folios:** escribe o pega la columna FOLIO desde la fila 10 (columna A). Al lado aparecen emisor, deudor, RUT, monto y dónde está hoy la boleta.
-3. **REVISAR** (no guarda nada): para cada folio dice **qué pasará** y el **Resultado**: **OK**, **AVISO** (se registra, pero revisa el aviso) o **ERROR** (con el motivo).
-4. **REGISTRAR LOS OK:** pide confirmar y agrega a la bitácora, de una vez, las filas correctas. Las que tienen error **quedan en la hoja con su motivo** para corregirlas y volver a presionar. Si todas se registran, la hoja queda limpia para el próximo correo.
-
-| Tipo | Cuándo | Qué pasa |
+| Hoja | Para qué sirve | Quién la escribe |
 |---|---|---|
-| **INGRESO** | Llega una boleta (correo «INC N° …») | Queda *Ingresado*; entra a CUSTODIA al cerrar el mes (sus datos vienen de la GLOBAL) |
-| **DEVOLUCIÓN** | Garantías envía una devolución | *Pendiente de retiro*: **sigue en la caja** hasta que la retiren |
-| **COBRO** | Garantías pide una boleta para cobro | Igual que la devolución |
-| **PRÓRROGA** | «INCORPORACIÓN PRÓRROGA»: devolver X, incorpora Y | Folio = el **nuevo** (columna A), «Reemplaza a» = el **antiguo** (columna B, queda archivado adjunto) |
-| **REINGRESO** | Vuelve una boleta que se había sacado | Anula la salida o la devuelve desde el historial |
-| **OTRA SALIDA** | Cualquier otra salida | Motivo en Observación |
+| **INICIO** | Portada: cifras, caja «¿viene un cliente?» (RUT), botones del día y del fin de mes | La planilla (solo la caja de RUT es tuya) |
+| **REGISTRAR** *(amarilla)* | Anotar un correo de Garantías (ingreso, devolución, cobro, prórroga, reingreso, otros) | Tú |
+| **ENTREGAR** *(amarilla)* | Entregar al cliente lo que está PARA DEVOLUCIÓN y sacar el comprobante | Tú |
+| **PARA DEVOLUCIÓN** | Las boletas ya fuera de custodia, ordenadas por RUT, con N° de devolución, tipo y fecha del correo | La planilla |
+| **CUSTODIA** | Lo que hay en las cajas fuertes (con fecha y período de ingreso) | La planilla |
+| **MOVIMIENTOS** *(azul)* | Bitácora de lo registrado (solo lectura) | La planilla |
+| **INFORMES** | Cifras para informar (ver §4) | La planilla |
+| **POR ARQUEAR · INCIDENCIAS · BAJAS · GLOBAL** | Cruce mensual con la base de Contabilidad | La planilla (tú marcas RESULTADO / ACCIÓN) |
+| **HISTORIAL BAJAS** | Todo lo que salió de custodia: motivo, fecha, quién retiró y observación | La planilla |
 
-### ENTREGAR — viene un cliente a retirar (botón «ENTREGAR» de INICIO)
-1. Escribe en la caja de búsqueda el **RUT de la empresa**, un **folio** o el **N° de documento** (de la devolución) y presiona Enter o **BUSCAR**. Aparecen sus boletas: primero las **pendientes de retiro, ya marcadas «SÍ»**; las demás, en gris, con el motivo («sin devolución registrada»).
-2. Cambia a **NO** la que no se lleva. Anota **una sola vez** nombre y RUT de quien retira; la fecha propone «hoy».
-3. **REGISTRAR ENTREGA:** pide confirmar y deja todas las marcadas como *Retiradas*. Solo se entregan las que ya tienen devolución (o cobro) registrado.
-4. **VER TODAS LAS PENDIENTES:** lista todo lo que está esperando retiro (todas las empresas); marca «SÍ» las que salen.
+**Colores:** amarillo = lo escribes tú · azul o blanco = lo llena la planilla · verde = OK · rojo = error o revisar · ámbar = pendiente.
 
-### MOVIMIENTOS — la bitácora (solo lectura)
-- Arriba, los **contadores del mes** (ingresos, pendientes de retiro, retiradas, prórrogas, reingresos, errores, y frente a la GLOBAL: OK / por revisar / esperados) y una línea de estado.
-- **ANULAR FILA:** borra la fila **abierta** donde está el cursor (las cerradas no se tocan).
-- **BUSCAR FOLIO:** busca el folio en todas las hojas (CUSTODIA, GLOBAL, bitácora, historial…).
-- **RESUMEN DEL MES:** la cuenta (CUSTODIA + ingresos + reingresos − retiradas − adjuntos, frente a lo que Contabilidad debería informar).
+## 2. Día a día
 
-**Frente a la GLOBAL** (columna de la bitácora): **OK** (Contabilidad ya lo refleja), **ESPERADO** (es posterior al corte), **REVISAR** (debería estar reflejado y no lo está).
+### 2.1 Llegó un correo de Garantías → REGISTRAR
+1. En **INICIO**, botón **REGISTRAR (llegó un correo)**.
+2. Elige el **Tipo**, anota el **N° del documento** y la **fecha del correo** (una sola vez, vienen en el asunto).
+3. Escribe o pega los **folios** (columna A, desde la fila 10). Al lado aparecen emisor, deudor, RUT, monto y dónde está hoy la boleta.
+4. **REVISAR** (no guarda nada): cada fila dice **qué pasará** y su **Resultado**: OK · AVISO (se registra, revisa el aviso) · ERROR (con el motivo).
+5. **REGISTRAR LOS OK:** pide confirmar y registra las correctas de una vez. Las con error **quedan en la hoja con su motivo** para corregirlas. Si todas se registran, la hoja queda limpia.
 
-## 2. Fin de mes — pasos de la hoja INICIO
+| Tipo | Cuándo | Qué pasa **apenas lo registras** |
+|---|---|---|
+| **INGRESO** | Llega una boleta (correo «INC N° …») | Queda anotado; **entra a CUSTODIA al CERRAR MES** (con los datos de la GLOBAL) |
+| **DEVOLUCIÓN** | Garantías informa una devolución (con su N°) | **Sale de CUSTODIA y pasa a PARA DEVOLUCIÓN** (archivador por RUT) con su N° de devolución |
+| **COBRO** | Garantías pide la boleta para cobro («enviada a cobro, punto») | **Sale de CUSTODIA → HISTORIAL BAJAS** (motivo COBRO). Si no se cobra y vuelve: REINGRESO |
+| **PRÓRROGA** | «Incorporación prórroga»: devolver X, incorpora Y | Folio = el **nuevo** (col. A), «Reemplaza a» = el **antiguo** (col. B). El antiguo **sale ahora y queda PARA DEVOLUCIÓN** («Reemplazada por el folio Y»); el nuevo **entra a CUSTODIA al CERRAR MES** |
+| **REINGRESO** | Vuelve una boleta que se había sacado | Vuelve a CUSTODIA (desde PARA DEVOLUCIÓN en el acto; desde el historial al CERRAR MES) |
+| **OTROS** | Cualquier otra solicitud puntual | **Sale de CUSTODIA → HISTORIAL BAJAS** (motivo OTRO). **La Observación es obligatoria** |
 
-1. **CARGAR GLOBAL DEL MES.** Elige el Excel de Contabilidad e indica el período. La GLOBAL nunca se modifica. Se cruza por folio contra CUSTODIA **y la bitácora**: en POR ARQUEAR y BAJAS queda solo lo que la bitácora **no** explica (las incidencias reales).
-2. **ARQUEAR.** En POR ARQUEAR (botón IMPRIMIR LISTA para llevarla a las cajas) marca RESULTADO: ENCONTRADO / NO ENCONTRADO.
-3. **CONSOLIDAR ARQUEO.** Los ENCONTRADOS pasan a CUSTODIA; los NO ENCONTRADOS quedan en INCIDENCIAS.
-4. **REVISAR BAJAS.** Lo que está en CUSTODIA, Contabilidad ya no informa y la bitácora no explica: elige el motivo (COBRO, DEVOLUCIÓN, PRÓRROGA, CANJE, REFOLIADO u OTRO) y presiona PROCESAR BAJAS.
-5. **CERRAR MES.** Aplica los movimientos de la bitácora que ya son firmes: los ingresos entran a CUSTODIA (con los datos de la GLOBAL), las retiradas y los antiguos de prórroga pasan a HISTORIAL BAJAS (con quién retiró y cuándo), los reingresos vuelven, y las **incidencias que ya llegaron quedan RESUELTAS**. Las filas aplicadas se archivan (quedan bloqueadas, con «Cerrado en»).
-   - Queda **abierto para el mes siguiente**: lo *pendiente de retiro*, lo posterior al corte y lo que la GLOBAL aún no informa.
+> **Regla de oro:** una boleta sale de custodia **solo cuando llega el correo de Garantías** (devolución o cobro) y se registra aquí. La GLOBAL de Contabilidad manda: lo que ella informa y la planilla no explica aparece en el cruce mensual.
 
-**Respaldos:** antes de cargar, consolidar, dar de baja o cerrar se guarda una copia en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). Si el respaldo falla, **no se sigue**.
+### 2.2 Viene un cliente a retirar → ENTREGAR
+1. En **INICIO**, escribe el **RUT** del deudor (o un folio) en la caja amarilla de arriba y presiona **BUSCAR**. También puedes entrar por el botón **ENTREGAR**.
+2. Aparece **todo** lo que ese RUT tiene PARA DEVOLUCIÓN, **ya marcado «SÍ»** (se entrega junto). Cambia a **NO** lo que no se lleva.
+3. Anota **quién retira** (nombre, RUT), **en calidad de** (titular · representante legal · apoderado · otro) y la fecha (propone «hoy»).
+4. **REGISTRAR ENTREGA:** pide confirmar, pasa las marcadas a **HISTORIAL BAJAS** (motivo DEVOLUCIÓN, con quién retiró, en calidad de, fecha y N° de devolución) y ofrece **imprimir el comprobante** (Carta vertical, con espacio para firmas; si no hay impresora, guarda un PDF en Documentos).
+5. **REIMPRIMIR COMPROBANTE** repite el de la última entrega. **VER TODAS (PARA DEVOLUCIÓN)** lista todo lo que espera retiro. También se puede buscar por **N° de devolución**.
 
-## 3. Vencimientos (sin avisos)
+### 2.3 Otras consultas
+- **BUSCAR FOLIO** (en cualquier hoja): dice en qué hoja está el folio y su estado.
+- **MOVIMIENTOS → ANULAR FILA:** borra una fila **abierta** de la bitácora (por ejemplo un INGRESO aún no cerrado). Las salidas ya aplicadas (devolución, cobro, otros) quedan marcadas «aplicado al registrar» y **no se anulan**: si te equivocaste, registra un **REINGRESO** del folio (desde PARA DEVOLUCIÓN vuelve a CUSTODIA en el acto). **RESUMEN DEL MES:** la cuenta del mes.
+- **PARA DEVOLUCIÓN:** se mantiene ordenada por RUT del deudor (y por N° de devolución) para ubicar el archivador.
 
-En CUSTODIA la columna **F.Término** se colorea sola: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo). Las boletas que entraron en los últimos 45 días se ven con la fila verde.
+## 3. Fin de mes — pasos de INICIO (en orden)
 
-## 4. Si algo falla
+1. **CARGAR GLOBAL DEL MES:** elige el Excel de Contabilidad e indica el período. La GLOBAL nunca se modifica. Se cruza por folio contra CUSTODIA, PARA DEVOLUCIÓN y la bitácora; en **POR ARQUEAR** y **BAJAS** queda solo lo que ninguna explica.
+2. **ARQUEAR:** en POR ARQUEAR (IMPRIMIR LISTA para llevarla a las cajas) marca RESULTADO: ENCONTRADO / NO ENCONTRADO.
+3. **CONSOLIDAR ARQUEO:** los ENCONTRADOS pasan a CUSTODIA; los NO ENCONTRADOS quedan en INCIDENCIAS.
+4. **REVISAR BAJAS:** lo que está en CUSTODIA, Contabilidad ya no informa y no hay correo que lo explique: elige el motivo y **PROCESAR BAJAS**.
+5. **CERRAR MES:** entran a CUSTODIA los ingresos, reingresos desde historial y las prórrogas nuevas ya firmes; las incidencias que llegaron quedan RESUELTAS; las filas aplicadas se archivan en la bitácora y **se guarda la foto mensual de las cifras** (INFORMES).
 
-Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo para volver atrás. Si ocurre en Excel, envía el pantallazo del mensaje. Las pruebas están en `PRUEBAS_V5.md`. Para entender todo el proceso de un vistazo, mira `FLUJOGRAMA_PROCESO.pdf` (5 páginas): vista general, día a día, estados de una boleta, fin de mes paso a paso y mapa de hojas y botones.
+**Respaldos:** antes de cargar, consolidar, dar de baja, entregar o cerrar se guarda una copia en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). Si el respaldo falla, **no se sigue**.
+
+## 4. INFORMES (botón en INICIO)
+Ocho bloques, con **ACTUALIZAR INFORMES** (recalcula con los datos de hoy) e **IMPRIMIR**:
+1. **Situación hoy:** en custodia (boletas y monto), PARA DEVOLUCIÓN (y cuántos RUT), por ingresar con CERRAR MES, incidencias, bajas por confirmar, por arquear, GLOBAL cargada.
+2. En custodia **por producto** (1 Boleta de garantía · 2 Depósito a plazo · 3 Garantía daños a terceros/resp. civil · 4 Vale vista · 5 Certificado de fianza · 6 Depósito a la vista · 8 Pagaré · 9 Póliza de cumplimiento).
+3. **Vencimientos** en custodia (vencidas · ≤30 · 31–60 · 61–90 · 91–180 · >180 días · sin fecha), contados desde el corte de la GLOBAL.
+4. **Salidas por motivo:** este mes y total histórico (devolución, cobro, prórroga, canje, refoliado, otro).
+5. Los 10 **emisores** con más boletas en custodia.
+6. Los 10 **deudores** con más boletas en custodia.
+7. **PARA DEVOLUCIÓN:** los 10 RUT con más boletas.
+8. **Histórico mensual:** la foto de las cifras, que se guarda sola cada vez que presionas **CERRAR MES**.
+
+Los listados de trabajo siguen en sus hojas: **PARA DEVOLUCIÓN**, **HISTORIAL BAJAS** (cobros y devueltas, filtrando por motivo) e **INCIDENCIAS**.
+
+## 5. Carga inicial (ya viene hecha)
+El libro parte de octubre 2026 y de la planilla de Garantías ya cruzada: **CUSTODIA 19.897 · PARA DEVOLUCIÓN 231 · HISTORIAL BAJAS 86** (28 enviadas a cobro, 58 devoluciones ya retiradas) · **incidencias 44**. Cuadra con la GLOBAL de octubre: 19.897 + 231 + 86 + 44 = 20.258. Cada fila de la carga inicial dice en Observación de qué planilla y fila de Garantías viene. Las 28 «enviadas a cobro» y 19 de ellas **sin fecha** quedan con «Sin fecha registrada» (no se inventó ninguna).
+
+## 6. Si algo falla
+Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo. En Excel, envía el pantallazo. Las pruebas están en `PRUEBAS_V6.md`.
