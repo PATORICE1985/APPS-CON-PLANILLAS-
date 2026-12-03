@@ -65,7 +65,7 @@ for f, c in cf.items():
         elif fdev or retira:
             cl = "REVISAR · fecha de devolución o quien retira incompleto"
         else:
-            cl = "LISTO PARA DEVOLUCIÓN (N° asignado, sin retiro)"
+            cl = "PARA DEVOLUCIÓN (N° asignado, sin retiro)"
         if coincide and f in gnov:
             cl += " · Contabilidad aún lo informa (GLOBAL nov)"
         obs = txt(p["OBS"]); pista = ""
@@ -76,16 +76,16 @@ for f, c in cf.items():
         elif "ENTREGADO" in obs.upper() or "ENVIADA" in obs.upper(): pista = "ENTREGA A BANCO"
         filas.append(dict(f=f, c=c, p=p, n=n, val=val, cl=cl, pista=pista, coincide=coincide))
 cuenta_n = Counter(x["n"] for x in filas)
-orden_cl = {"LISTO": 0, "YA RET": 1, "REVISAR": 2}
-filas.sort(key=lambda x: (orden_cl.get(x["cl"][:6].strip(), orden_cl.get(x["cl"][:7].strip(), 3)), x["n"], x["f"]))
+orden_cl = {"PARA D": 0, "YA RET": 1, "REVISAR": 2}
+filas.sort(key=lambda x: (0 if x["cl"].startswith("PARA") else (1 if x["cl"].startswith("YA RET") else 2), x["n"], x["f"]))
 
 # ---- BAJAS de noviembre sin N° y no halladas
 bajas = [f for f in cf if f not in gnov]
 con_n = {x["f"] for x in filas}
 def banda(f):
-    if f < 360000: return "1 · folio anterior a 2017"
+    if f < 360000: return "1 · folio anterior a 2017 (planillas anteriores a 2017: no entregadas)"
     if f < 686618: return "2 · 2017-2022 (planillas entregadas, el folio no aparece)"
-    if f < 758503: return "3 · 2023-2024 (planillas NO entregadas)"
+    if f < 758503: return "3 · 2023-2024 (planillas entregadas, el folio no aparece)"
     return "4 · 2025-2026 (planillas entregadas, el folio no aparece)"
 sin_n = []
 for f in bajas:
@@ -141,7 +141,7 @@ for x in filas:
                   "SÍ" if x["f"] in goct else "NO", "SÍ" if x["f"] in gnov else "NO"])
 def rel_cl(i):
     cl = filas[i]["cl"]
-    return VERDE if cl.startswith("LISTO") else (AMBAR if cl.startswith("YA RET") else ROJO)
+    return VERDE if cl.startswith("PARA") else (AMBAR if cl.startswith("YA RET") else ROJO)
 ws2 = hoja("CON_N_DEVOLUCION", enc, [11, 46, 52, 12, 12, 13, 34, 13, 40, 16, 18, 18, 30, 16, 28, 13, 34, 12, 16, 16, 11, 11], datos,
            {6: "dd-mm-yyyy", 18: "dd-mm-yyyy", 20: "#,##0"}, rel_cl)
 
@@ -174,15 +174,15 @@ lineas = [
     ("Cruce de solo lectura entre las planillas de Garantías entregadas y la CUSTODIA del libro de control. No modifica ninguna planilla.", None, "n"),
     ("", None, ""),
     ("FUENTES", None, "h"),
-    ("Planillas de Garantías leídas: 2019, 2020-2021, 2022, 2025 y 2026", "%d filas con folio · %d folios distintos" % (sum(len(v) for v in por.values()), len(por)), ""),
+    ("Planillas de Garantías leídas: 2019, 2020-2021, 2022, 2023-2024, 2025 y 2026", "%d filas con folio · %d folios distintos" % (sum(len(v) for v in por.values()), len(por)), ""),
     ("CUSTODIA (libro de control, base de octubre)", "%d boletas" % len(cf), ""),
     ("GLOBAL de octubre / GLOBAL de noviembre", "%d / %d folios" % (len(goct), len(gnov)), ""),
     ("", None, ""),
     ("RESULTADO DEL CRUCE POR FOLIO", None, "h"),
     ("Folios de CUSTODIA que aparecen en las planillas", len(cf) - len(no_hallados), ""),
     ("Folios de CUSTODIA que NO aparecen en las planillas entregadas", len(no_hallados), ""),
-    ("   de ellos, en la banda de folios 2023-2024 (planillas no entregadas)", bandas.get("3 · 2023-2024 (planillas NO entregadas)", 0), ""),
-    ("   de ellos, con folio anterior a 2017", bandas.get("1 · folio anterior a 2017", 0), ""),
+    ("   de ellos, en la banda de folios 2023-2024 (el folio no aparece en su planilla)", bandas.get("3 · 2023-2024 (planillas entregadas, el folio no aparece)", 0), ""),
+    ("   de ellos, con folio anterior a 2017", bandas.get("1 · folio anterior a 2017 (planillas anteriores a 2017: no entregadas)", 0), ""),
     ("   de ellos, en 2017-2022 o 2025-2026 (el folio no aparece en su planilla)", bandas.get("2 · 2017-2022 (planillas entregadas, el folio no aparece)", 0) + bandas.get("4 · 2025-2026 (planillas entregadas, el folio no aparece)", 0), ""),
     ("", None, ""),
     ("FOLIOS DE CUSTODIA CON N° DE DOCUMENTO DE DEVOLUCIÓN", len(filas), "b"),
@@ -222,5 +222,5 @@ print("BAJAS nov:", nbaj, "| con N°:", len(con_n & set(bajas)), "| sin N° en p
 print("no hallados:", len(no_hallados), dict(bandas))
 print("N° distintos:", len(cuenta_n), "con >1 folio:", sum(1 for v in cuenta_n.values() if v > 1), "máx:", max(cuenta_n.values()))
 print("pistas:", Counter(x["pista"] for x in filas))
-print("productos de los listos:", Counter(x["c"]["T"] for x in filas if x["cl"].startswith("LISTO")))
-print("monto total listos/ya retiradas (pesos):", sum(x["c"]["MONTO_PESOS"] or 0 for x in filas if x["cl"].startswith("LISTO")), sum(x["c"]["MONTO_PESOS"] or 0 for x in filas if x["cl"].startswith("YA RET")))
+print("productos de los listos:", Counter(x["c"]["T"] for x in filas if x["cl"].startswith("PARA")))
+print("monto total listos/ya retiradas (pesos):", sum(x["c"]["MONTO_PESOS"] or 0 for x in filas if x["cl"].startswith("PARA")), sum(x["c"]["MONTO_PESOS"] or 0 for x in filas if x["cl"].startswith("YA RET")))
