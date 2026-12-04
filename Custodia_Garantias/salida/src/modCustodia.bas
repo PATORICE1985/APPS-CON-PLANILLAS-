@@ -236,11 +236,13 @@ Public gPruebaPdf As String            ' si no está vacío, ImprimirPorArquear ex
 '==============================================================================
 Public Sub AlAbrir()
     On Error Resume Next
+    Application.ScreenUpdating = False             ' al abrir no hay nada que dibujar mientras se protegen las 12 hojas (sin repintar)
     BorrarHojaImpresion                            ' por si una impresión anterior quedó a medias
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
     Application.EnableEvents = True                ' las hojas REGISTRAR y ENTREGAR usan un evento para mostrar los datos del folio
     Application.StatusBar = False
     Application.Goto Hoja(H_INICIO).Range("A1"), True
+    Application.ScreenUpdating = True
 End Sub
 
 '==============================================================================

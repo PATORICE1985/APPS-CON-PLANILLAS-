@@ -8,6 +8,14 @@
 3. Debe abrir en **INICIO** (portada nueva) con la versión **6.1** al pie. Las hojas están protegidas (clave `tesoreria`).
 4. Cuenta de partida (octubre 2026): **CUSTODIA 19.897 · PARA DEVOLUCIÓN 231 · HISTORIAL BAJAS 86 · incidencias 44 · GLOBAL 20.258**.
 
+## A00. Apertura del libro — prueba nueva de la v6.2
+
+| N° | Haz esto | Debe pasar |
+|---|---|---|
+| A00.1 | Abre el archivo (clic en *Habilitar edición* y *Habilitar contenido* si aparecen) | **No** sale el título «[Reparado]» ni el aviso «Registros reparados». Abre en INICIO |
+| A00.2 | Ve a **REGISTRAR** y pincha la celda **B5** (Tipo de correo) | Aparece la **lista desplegable** (INGRESO · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · OTROS) y el cuadro amarillo de ayuda, completo |
+| A00.3 | Cuenta el tiempo desde que abres el archivo hasta que INICIO queda usable, y anótalo | Sirve para comparar. Si sigue siendo muy lento, dime **cuántos segundos** y si la demora es al abrir o al pulsar un botón |
+
 ## A0. Los botones de INICIO (formas con macro) — prueba nueva de la v6.1
 Los botones de INICIO ya no son «botones de formulario» grises: son formas con color y letra grande a las que se les asignó la macro. Es lo único de la v6.1 que **no pude comprobar sin Excel**: pruébalo primero.
 

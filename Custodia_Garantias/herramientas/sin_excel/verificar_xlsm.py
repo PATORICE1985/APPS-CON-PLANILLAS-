@@ -1,5 +1,6 @@
 """Verifica el .xlsm armado sin Excel (v6.1). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
 Con el JSON de la carga inicial también comprueba que las hojas CUSTODIA, PARA DEVOLUCIÓN y HISTORIAL BAJAS cuadran con la GLOBAL."""
+import html
 import io
 import os
 import re
@@ -254,6 +255,21 @@ tail = c3[c3.rfind("</sheetData>"):]
 chk(tail.count("<cfRule") == 5 and "TODAY()+30" in tail and "TODAY()+60" in tail and "TODAY()+90" in tail,
     "CUSTODIA: colores de vencimiento por fecha (<=30 / 31-60 / 61-90 días; vencidas en gris) y fila de ingresos manuales")
 chk(tail.index("<autoFilter") < tail.index("<conditionalFormatting") < tail.index("<pageMargins"), "CUSTODIA: formato condicional en el orden correcto del XML")
+# Rangos de formato condicional (con TODAY(), volátil): no más de 40.000 filas en CUSTODIA (hoy ~19.900); antes eran 100.000 y encarecían abrir/filtrar/desplazar
+rg_cf = [int(m.split(":")[1].lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for m in re.findall(r'<conditionalFormatting sqref="([^"]*)"', tail)]
+chk(rg_cf and max(rg_cf) == 40000 and max(rg_cf) >= int(wb["CUSTODIA"].max_row) + 5000, "CUSTODIA: formato condicional acotado a la fila %s (hay %d filas de datos: margen de sobra)" % (max(rg_cf), wb["CUSTODIA"].max_row - 5))
+# Límites de Excel para las validaciones de datos: si se pasan, el libro abre «reparado» (se pierden las validaciones de esa hoja) y tarda mucho más
+exceso = []
+for nom_x in zx.namelist():
+    if not re.match(r"xl/worksheets/sheet\d+\.xml$", nom_x):
+        continue
+    for m_dv in re.finditer(r"<dataValidation ([^>]*)>(.*?)</dataValidation>", zx.read(nom_x).decode(), re.S):
+        att = {k: html.unescape(v) for k, v in re.findall(r'(\w+)="([^"]*)"', m_dv.group(1))}
+        f1 = html.unescape(re.sub(r"</?formula\d>", "", m_dv.group(2)))
+        if len(att.get("prompt", "")) > 255 or len(att.get("error", "")) > 255 or len(att.get("promptTitle", "")) > 32 or len(att.get("errorTitle", "")) > 32 \
+                or (att.get("type") == "list" and f1.startswith('"') and len(f1) > 255):
+            exceso.append("%s %s (aviso %d, error %d, lista %d)" % (nom_x, att.get("sqref"), len(att.get("prompt", "")), len(att.get("error", "")), len(f1)))
+chk(not exceso, "validaciones de datos de las 12 hojas dentro de los límites de Excel (aviso ≤255, error ≤255, títulos ≤32, lista ≤255): sin riesgo de «Registros reparados»" + ("" if not exceso else " ← EXCEDEN: " + "; ".join(exceso)))
 for nom in ORDEN:
     sx_ = hoja_xml(nom)
     orden_x = [sx_.find(t) for t in ("<sheetData>", "<sheetProtection", "<autoFilter", "<mergeCells", "<conditionalFormatting", "<dataValidations", "<pageMargins", "<drawing", "<legacyDrawing")]

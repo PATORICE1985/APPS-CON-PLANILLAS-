@@ -2,6 +2,18 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
+## 0. Versión 6.2 (el libro abre sin «Registros reparados» y con menos trabajo al abrir)
+
+Origen: al abrir la v6.1 en Excel real salía **«[Reparado]»** con el aviso *«Registros reparados: Celdas con validación de datos de /xl/worksheets/sheet8.xml»* y el libro se ponía **extremadamente lento** al lanzarlo.
+
+| Qué pasaba | Qué se cambió |
+|---|---|
+| **Causa cierta del aviso:** en REGISTRAR (`sheet8.xml`) el mensaje de ayuda de la celda **B5 (Tipo de correo)** medía **273 caracteres**; Excel acepta **255** como máximo y, si se pasa, «repara» el libro **descartando las validaciones de esa hoja** (se perdían la lista de tipos y la validación de fecha) y vuelve a procesar todo el archivo, que ya es grande | Mensaje acortado a 221 caracteres (mismo contenido: qué hace cada tipo). `armar_xlsm.py` ahora **se detiene** si cualquier validación pasa los límites de Excel (aviso y error ≤ 255, títulos ≤ 32, lista ≤ 255) y `verificar_xlsm.py` revisa las **12 hojas** con la misma regla |
+| **Trabajo de más al abrir y desplazarse en CUSTODIA:** los dos formatos condicionales por fecha (vencimientos y fila verde de ingresos recientes) cubrían **100.000 filas × 20 columnas** y usan `TODAY()`, que Excel reevalúa; la planilla original no traía formato condicional en esa hoja | Ambos formatos se acotan a la **fila 40.000** (hoy hay 19.897 boletas: más del doble de margen). Se ven igual. Si algún día la custodia superara 39.995 boletas, se amplía `CF_FILA_FIN` en `armar_xlsm.py` |
+| La macro de apertura (`AlAbrir`) protege las 12 hojas con la pantalla encendida | `ScreenUpdating = False` mientras protege y vuelve a encenderse al final (sin cambios de lógica) |
+
+**Qué no se puede asegurar desde aquí:** la velocidad real de Excel no se puede medir sin Excel. Lo cierto es la causa del aviso de reparación. Lo demás son descargas de trabajo razonables. Hay un peso de base que **no cambió respecto de la planilla original**: las hojas **CUSTODIA** (≈ 20.000 filas) y **GLOBAL** (≈ 20.000 filas) son ≈ 28 MB de XML (≈ 700.000 celdas) y, abierto desde correo o descarga, Excel además lo revisa en *Vista protegida* (hay que pulsar *Habilitar edición*). Si después de esta versión sigue lento, la palanca que queda es estructural (por ejemplo, no guardar la GLOBAL completa dentro del libro) y **requiere tu decisión**.
+
 ## 0. Versión 6.1 (portada INICIO rediseñada · REGISTRAR mueve la boleta en el acto)
 
 Origen: revisión en Excel real de la v6.0 («funciona hasta ahora»): se pidió quitar «¿viene un cliente a retirar?» de INICIO, **cambiarle la cara** (se veía antigua), que las tarjetas **incluyan PARA DEVOLUCIÓN** (sin esa cifra la cuenta parecía descuadrada), **separar mejor lo del arqueo y lo del día a día** y que los **botones se lean**.

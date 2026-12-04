@@ -239,6 +239,11 @@ def xml_hoja(codename, titulo, descripcion, cols, validaciones, controles_xml, n
 
 
 def dv(tipo, sqref, error_titulo, error, formula1, operador=None, estilo=None, prompt_titulo=None, prompt=None):
+    # Límites de Excel: si se pasan, el libro abre con "Registros reparados: Celdas con validación de datos"
+    # (y además es mucho más lento de abrir). Mejor que el armado falle antes de entregar el archivo.
+    assert len(error) <= 255 and len(error_titulo) <= 32, "validación %s: error/título demasiado largo (%d/%d)" % (sqref, len(error), len(error_titulo))
+    assert prompt is None or (len(prompt) <= 255 and len(prompt_titulo or "") <= 32), "validación %s: mensaje de entrada demasiado largo (%d)" % (sqref, len(prompt or ""))
+    assert tipo != "list" or len(formula1) <= 255, "validación %s: lista demasiado larga" % sqref
     a = 'type="%s" ' % tipo
     if estilo:
         a += 'errorStyle="%s" ' % estilo
@@ -382,7 +387,7 @@ def hoja_registrar(ctrls):
         f += fila(r, None, [("A", 7, None), ("B", 7, None), ("C", 24, None), ("D", 25, None), ("E", 25, None), ("F", 25, None), ("G", 26, None), ("H", 25, None), ("I", 25, None), ("J", 25, None)], 10)
     pane = '<pane ySplit="9" topLeftCell="A10" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/>'
     vals = [dv("list", "B5", "Tipo", "Elige un tipo de la lista: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS.", TIPOS_MOV, prompt_titulo="Tipo de correo",
-               prompt="INGRESO: llega a custodia (entra al cerrar el mes) · DEVOLUCIÓN: sale y queda PARA DEVOLUCIÓN · COBRO: sale como ENVIADA A COBRO · PRÓRROGA: el nuevo entra y el antiguo sale PARA DEVOLUCIÓN · REINGRESO: vuelve a custodia · OTROS: solicitud puntual (Observación obligatoria)"),
+               prompt="INGRESO: llega a custodia · DEVOLUCIÓN: sale, queda PARA DEVOLUCIÓN · COBRO: sale ENVIADA A COBRO · PRÓRROGA: entra el nuevo y sale el antiguo · REINGRESO: vuelve a custodia · OTROS: caso puntual (Observación obligatoria)"),
             dv("date", "F5", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan")]
     cf = ('<conditionalFormatting sqref="J%d:J%d">'
           '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($J%d,2)="OK"</formula></cfRule>'
@@ -501,14 +506,17 @@ def hoja_informes(ctrls, c):
     return xml_libre("Hoja12", cols, f, merges, pane, "", [], ctrls, "A1:H%d" % (INF_HIS + INF_HIS_N - 1), tab_color="FF70AD47")
 
 
-# CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para los ingresos de los últimos 45 días
+# CUSTODIA: colores según los días que faltan para el vencimiento (F.Término, columna I) y fila verde para los ingresos de los últimos 45 días.
+# Rango hasta la fila 40.000 (hoy hay ~19.900 filas): las reglas usan TODAY() y Excel las vuelve a evaluar al abrir, al filtrar y al
+# desplazarse; 100.000 filas × 20 columnas era trabajo de más. Si la custodia llegara a pasar de 39.995 boletas, ampliar CF_FILA_FIN.
+CF_FILA_FIN = 40000
 CF_CUSTODIA = (
-    '<conditionalFormatting sqref="I6:I100000">'
+    '<conditionalFormatting sqref="I6:I%d">' % CF_FILA_FIN +
     '<cfRule type="expression" dxfId="7" priority="1"><formula>AND($I6&gt;=TODAY(),$I6&lt;=TODAY()+30)</formula></cfRule>'
     '<cfRule type="expression" dxfId="8" priority="2"><formula>AND($I6&gt;TODAY()+30,$I6&lt;=TODAY()+60)</formula></cfRule>'
     '<cfRule type="expression" dxfId="9" priority="3"><formula>AND($I6&gt;TODAY()+60,$I6&lt;=TODAY()+90)</formula></cfRule>'
     '<cfRule type="expression" dxfId="10" priority="4"><formula>AND($I6&lt;&gt;"",$I6&lt;TODAY())</formula></cfRule></conditionalFormatting>'
-    '<conditionalFormatting sqref="A6:T100000"><cfRule type="expression" dxfId="14" priority="5"><formula>AND(OR(LEFT($T6,7)="INGRESO",LEFT($T6,9)="REINGRESO"),$R6&gt;=TODAY()-45)</formula></cfRule></conditionalFormatting>'
+    + '<conditionalFormatting sqref="A6:T%d"><cfRule type="expression" dxfId="14" priority="5"><formula>AND(OR(LEFT($T6,7)="INGRESO",LEFT($T6,9)="REINGRESO"),$R6&gt;=TODAY()-45)</formula></cfRule></conditionalFormatting>' % CF_FILA_FIN
 )
 DXFS_NUEVOS = (
     '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'   # 7  vence <= 30 d / REVISAR / ERROR
