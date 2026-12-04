@@ -70,7 +70,7 @@ def pagina1():
     <ul><li>Ya no está en las cajas; espera al cliente</li><li>Se entrega <b>todo junto</b> por RUT</li><li>Hoja: <b>PARA DEVOLUCIÓN</b></li></ul></div>
   <div class="flecha"><b>Viene el cliente</b><span class="ar">➜</span>ENTREGAR + comprobante firmado</div>
   <div class="lug c3"><h2>HISTORIAL BAJAS</h2><div class="q">Ya salió de custodia</div>
-    <ul><li>Motivo, fecha, quién retiró y en calidad de qué</li><li>Nunca se borra</li><li>Hoja: <b>HISTORIAL BAJAS</b></li></ul></div>
+    <ul><li>Motivo, fecha, quién retiró y en calidad de qué</li><li>Queda el registro de cada salida</li><li>Hoja: <b>HISTORIAL BAJAS</b></li></ul></div>
  </div>
 
  <div class="fila2">
