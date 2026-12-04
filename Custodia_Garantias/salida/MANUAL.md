@@ -2,7 +2,7 @@
 
 > **La idea en una línea:** cada boleta está en **un solo lugar**: `EN CUSTODIA` (cajas fuertes) · `PARA DEVOLUCIÓN` (fuera de custodia, en archivadores ordenados por RUT del deudor, esperando al cliente) · `HISTORIAL BAJAS` (ya salió: retirada, cobrada, etc.).
 > Todo se opera con botones desde **INICIO**. Las hojas están protegidas (clave `tesoreria`) y no tienen fórmulas: todo lo hacen las macros.
-> Para explicarlo a quienes lo usan: `FLUJO_SIMPLE_PARA_EL_EQUIPO.pdf`.
+> Para explicarlo a quienes lo usan: `FLUJO_UNA_HOJA.pdf` (una sola página, para tener a mano en el puesto) y, con más detalle, `FLUJO_SIMPLE_PARA_EL_EQUIPO.pdf`.
 
 ## 1. Las hojas (12), en el orden de las pestañas
 
