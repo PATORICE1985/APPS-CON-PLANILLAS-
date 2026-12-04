@@ -39,7 +39,7 @@
 2. Elige el **Tipo**, anota el **N° del documento** y la **fecha del correo** (una sola vez, vienen en el asunto).
 3. Escribe o pega los **folios** (columna A, desde la fila 10). Al lado aparecen emisor, deudor, RUT, monto y dónde está hoy la boleta.
 4. **REVISAR** (no guarda nada): cada fila dice **qué pasará** y su **Resultado**: OK · AVISO (se registra, revisa el aviso) · ERROR (con el motivo).
-5. **REGISTRAR LOS OK:** pide confirmar, guarda un respaldo (si hay salidas) y registra las correctas de una vez; **lo que sale de CUSTODIA se mueve en el acto** y las tarjetas de INICIO se actualizan. Las con error **quedan en la hoja con su motivo** para corregirlas. Si todas se registran, la hoja queda limpia.
+5. **REGISTRAR LOS OK:** pide confirmar, guarda un respaldo (si hay salidas; el primero del día, ver «Respaldos») y registra las correctas de una vez; **lo que sale de CUSTODIA se mueve en el acto** y las tarjetas de INICIO se actualizan. Las con error **quedan en la hoja con su motivo** para corregirlas. Si todas se registran, la hoja queda limpia.
 
 | Tipo | Cuándo | Qué pasa **apenas lo registras** |
 |---|---|---|
@@ -72,7 +72,7 @@
 4. **REVISAR BAJAS:** lo que está en CUSTODIA, Contabilidad ya no informa y no hay correo que lo explique: elige el motivo y **PROCESAR BAJAS**.
 5. **CERRAR MES:** entran a CUSTODIA los ingresos, reingresos desde historial y las prórrogas nuevas ya firmes; las incidencias que llegaron quedan RESUELTAS; las filas aplicadas se archivan en la bitácora y **se guarda la foto mensual de las cifras** (INFORMES).
 
-**Respaldos:** antes de cargar, consolidar, dar de baja, **registrar una salida (devolución, cobro, prórroga, reingreso u otros)**, entregar o cerrar se guarda una copia en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). Si el respaldo falla, **no se sigue**.
+**Respaldos:** antes de cargar la GLOBAL, consolidar, dar de baja o cerrar el mes se guarda **una copia cada vez** en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). En el día a día —**registrar una salida o entregar**— se guarda **la primera copia del día** (desde que abres el libro) y esa misma sirve para los registros siguientes: copiar el libro entero (≈ 30 MB) tarda y, así, cada boleta se mueve en segundos. Si prefieres una copia en cada registro, se cambia `RESPALDO_CADA_REGISTRO` a `True` en el módulo `modCustodia`. Si el respaldo falla, **no se sigue**.
 
 ## 4. INFORMES (botón en INICIO)
 Ocho bloques, con **ACTUALIZAR INFORMES** (recalcula con los datos de hoy) e **IMPRIMIR**:

@@ -34,7 +34,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.1"
+Public Const VERSION_MACRO As String = "6.3"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -173,6 +173,8 @@ Private Const K_MOV As String = "B17"             ' línea de estado de la bitáco
 Private Const NOMBRE_CORTE As String = "FechaCorteGlobal"   ' nombre oculto del libro con la fecha de corte
 Private Const VENCIDA_INCLUYE_CORTE As Boolean = True       ' True: F.Término <= corte es VENCIDA; False: solo <
 Private Const MAX_FOLIOS_ALERTA As Long = 3                 ' folios que se listan en las alertas de refoliado
+Private Const MAX_FILAS_BORRAR As Long = 150                ' si salen de CUSTODIA hasta estas boletas se borran solo sus filas; si salen más, se reescribe la hoja
+Private Const RESPALDO_CADA_REGISTRO As Boolean = False     ' False: REGISTRAR y ENTREGAR guardan UN respaldo por día de trabajo (el libro pesa ~30 MB y copiarlo tarda). True: uno en cada registro
 Private Const TRAMO As Long = 2000                          ' filas por tramo de escritura
 Private Const HOJA_IMPRESION As String = "_IMPRESION"       ' hoja temporal de ImprimirPorArquear
 Private Const FILAS_POR_HOJA As Long = 16                   ' estimación de filas por página impresa
@@ -229,20 +231,26 @@ Public gPruebaTexto As String          ' folio que "escribe" el usuario en Busca
 Public gPruebaRespuesta As Long        ' respuesta a preguntas Sí/No (0 = Sí)
 Public gUltimoMensaje As String        ' último mensaje mostrado (para las pruebas)
 Public gUltimoRespaldo As String       ' ruta del último respaldo creado
+Public gRespDia As Double             ' fecha (día) del último respaldo hecho por REGISTRAR o ENTREGAR
+Private mTUlt As Double, mTSum As Double, mTEtapas As String   ' cronómetro por etapas (se muestra al terminar REGISTRAR)
 Public gPruebaPdf As String            ' si no está vacío, ImprimirPorArquear exporta a este PDF en vez de abrir la vista previa
 
 '==============================================================================
 ' APERTURA DEL LIBRO (la llama ThisWorkbook.Workbook_Open)
 '==============================================================================
 Public Sub AlAbrir()
+    Dim t0 As Double, t As Double
     On Error Resume Next
+    t0 = Timer
     Application.ScreenUpdating = False             ' al abrir no hay nada que dibujar mientras se protegen las 12 hojas (sin repintar)
     BorrarHojaImpresion                            ' por si una impresión anterior quedó a medias
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
     Application.EnableEvents = True                ' las hojas REGISTRAR y ENTREGAR usan un evento para mostrar los datos del folio
-    Application.StatusBar = False
     Application.Goto Hoja(H_INICIO).Range("A1"), True
     Application.ScreenUpdating = True
+    t = Timer - t0
+    If t < 0 Then t = t + 86400
+    Application.StatusBar = "Libro listo · las macros de apertura tardaron " & Format(t, "0.0") & " s"
 End Sub
 
 '==============================================================================
@@ -2457,6 +2465,13 @@ End Function
 
 ' Botón REVISAR: trae los datos y dice qué pasará con cada folio. No guarda nada.
 Public Sub RevisarRegistro()
+    On Error Resume Next
+    Application.ScreenUpdating = False
+    RevisarRegistroInt
+    Application.ScreenUpdating = True
+End Sub
+
+Private Sub RevisarRegistroInt()
     Dim nOk As Long, nAv As Long, nEr As Long, etapa As String, msgErr As String, numErr As Long
     On Error GoTo Fallo
     If Not RevisarHoja(nOk, nAv, nEr, etapa) Then Exit Sub
@@ -2474,6 +2489,14 @@ End Sub
 ' Botón REGISTRAR LOS OK: revisa, pide confirmar y agrega a la bitácora, de una sola vez, las filas correctas.
 ' Las filas con error se quedan en la hoja con su motivo.
 Public Sub RegistrarLote()
+    On Error Resume Next
+    CronoIniciar
+    Application.ScreenUpdating = False             ' pantalla quieta mientras se revisa y se mueven las boletas (es lo que más acelera)
+    RegistrarLoteInt
+    Application.ScreenUpdating = True
+End Sub
+
+Private Sub RegistrarLoteInt()
     Dim ws As Worksheet, wsM As Worksheet, nOk As Long, nAv As Long, nEr As Long, n As Long, i As Long, j As Long, q As Long, idx As Long, fila0 As Long
     Dim blk() As Variant, salida() As Variant, hayErr As Boolean, errTxt As String, resumen As String, ndocTxt As String
     Dim etapa As String, msgErr As String, numErr As Long
@@ -2481,6 +2504,7 @@ Public Sub RegistrarLote()
 
     On Error GoTo Fallo
     If Not RevisarHoja(nOk, nAv, nEr, etapa) Then Exit Sub
+    CronoEtapa "revisar"
     Set ws = Hoja(H_REG): Set wsM = Hoja(H_MOV)
     n = nOk + nAv
     If n = 0 Then
@@ -2488,6 +2512,7 @@ Public Sub RegistrarLote()
         Exit Sub
     End If
     ndocTxt = Txt(ws.Range(R_NDOC).Value2)
+    Application.ScreenUpdating = True                       ' para que se vea la hoja REVISADA detrás de la pregunta
     If Msj("Se registrarán " & n & " fila(s):" & vbCrLf & vbCrLf & "   " & TipoTxt(rTipo) & IIf(ndocTxt <> "", " · N° " & ndocTxt, "") & " · fecha " & Format(rFecha, "dd-mm-yyyy") & vbCrLf & _
            IIf(nAv > 0, vbCrLf & "   " & nAv & " con aviso (revisa la columna Resultado).", "") & _
            IIf(nEr > 0, vbCrLf & "   " & nEr & " con error NO se registran: quedan en la hoja con su motivo.", "") & vbCrLf & vbCrLf & _
@@ -2496,10 +2521,13 @@ Public Sub RegistrarLote()
         Exit Sub
     End If
 
+    Application.ScreenUpdating = False
+    CronoSaltar                                             ' el tiempo que se tardó en contestar no cuenta
     If rTipo <> "INGRESO" Then
         etapa = "guardando el respaldo"
-        If Not Respaldo("antes_registro", rutaResp) Then Exit Sub
+        If Not RespaldoDelDia("antes_registro", rutaResp) Then Exit Sub
     End If
+    CronoEtapa "respaldo"
     etapa = "agregando a la bitácora"
     fila0 = UltimaFilaDatos(wsM, M_OBS, MOV_INI) + 1
     If fila0 + n - 1 > FILA_MAX_MOV Then Err.Raise vbObjectError + 6, , "La bitácora llegó a su límite de filas (" & (FILA_MAX_MOV - MOV_INI + 1) & "). Cierra el mes para liberar espacio."
@@ -2519,6 +2547,7 @@ Public Sub RegistrarLote()
 
     etapa = "validando lo agregado"
     AnalizarBitacora
+    CronoEtapa "bitácora"
     For q = 1 To n
         idx = fila0 - MOV_INI + q
         If CStr(mRes(idx, 1)) = "ERROR" Then
@@ -2539,10 +2568,12 @@ Public Sub RegistrarLote()
     If rTipo <> "INGRESO" Then
         etapa = "aplicando a CUSTODIA lo que sale"
         AplicarInmediatas nIm1, nIm2, nIm3, nIm4
+        CronoEtapa "mover boletas"
         AnalizarBitacora
     End If
     etapa = "mostrando el resultado"
     ActualizarIndicadores                                   ' cifras de la portada, estado de la bitácora y de los pasos
+    CronoEtapa "cifras"
 
     ' La hoja queda solo con las filas que no se pudieron registrar (con su motivo); si no hubo ninguna, queda limpia para el próximo correo
     Application.EnableEvents = False
@@ -2571,7 +2602,7 @@ Public Sub RegistrarLote()
     If nEr = 0 Then PonerTexto ws, R_AYUDA, HintTipo(""), 0
     MensajeReg "Listo: se registraron " & n & " fila(s) (" & TipoTxt(rTipo) & IIf(ndocTxt <> "", " N° " & ndocTxt, "") & ")." & _
         IIf(nIm1 + nIm2 + nIm3 + nIm4 > 0, "   Ya salieron de CUSTODIA: " & nIm1 & " a PARA DEVOLUCIÓN · " & (nIm2 + nIm3) & " al HISTORIAL BAJAS" & IIf(nIm4 > 0, " · " & nIm4 & " volvieron a CUSTODIA", "") & ".", "") & _
-        IIf(nEr > 0, "   " & nEr & " quedaron en la hoja con su motivo: corrígelas y vuelve a presionar REGISTRAR LOS OK.", "   Siguiente correo: elige el Tipo."), IIf(nEr > 0, 2, 1)
+        IIf(nEr > 0, "   " & nEr & " quedaron en la hoja con su motivo: corrígelas y vuelve a presionar REGISTRAR LOS OK.", "   Siguiente correo: elige el Tipo.") & CronoTxt, IIf(nEr > 0, 2, 1)
     Foco ws, IIf(nEr > 0, "A" & R_INI, R_TIPO)
     Exit Sub
 
@@ -2625,6 +2656,7 @@ Public Sub RegistroCambio(ByVal Target As Range)
     On Error GoTo Salida
     Set ws = Hoja(H_REG)
     Application.EnableEvents = False
+    Application.ScreenUpdating = False
     If Not Application.Intersect(Target, ws.Range(R_TIPO)) Is Nothing Then
         PonerTexto ws, R_AYUDA, HintTipo(TipoCanon(ws.Range(R_TIPO).Value2)), 0
     End If
@@ -2654,6 +2686,7 @@ Public Sub RegistroCambio(ByVal Target As Range)
 Salida:
     On Error Resume Next
     Application.EnableEvents = True
+    Application.ScreenUpdating = True
 End Sub
 
 '==============================================================================
@@ -2851,21 +2884,23 @@ End Sub
 ' Mueve las boletas entre CUSTODIA, PARA DEVOLUCIÓN e HISTORIAL BAJAS y cierra (bloquea) las filas que quedan completamente aplicadas.
 Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef nOtro As Long, ByRef nVuelve As Long)
     Dim wsC As Worksheet, wsP As Worksheet, wsH As Worksheet, wsM As Worksheet
-    Dim c As Variant, p As Variant, nC As Long, nP As Long, r As Long, j As Long, si As Long, ks As String
+    Dim c As Variant, p As Variant, cv As Variant, rc As Variant, nC As Long, nP As Long, r As Long, j As Long, si As Long, ks As String
     Dim dC As Object, dP As Object, dQC As Object, dQP As Object
     Dim addP() As Variant, addH() As Variant, addC() As Variant, nuevoC() As Variant, nuevoP() As Variant
     Dim nAP As Long, nAH As Long, nAC As Long, nKC As Long, nKP As Long
     Dim cierra() As Boolean, cierre() As Variant, periodo As String, txtCierre As String, nCierra As Long, yaSalio As Boolean
+    Dim rapido As Boolean, filas() As Long, nF As Long, kk As Variant
 
     nPdev = 0: nCobro = 0: nOtro = 0: nVuelve = 0
     If mN = 0 Then Exit Sub
     Set wsC = Hoja(H_CUST): Set wsP = Hoja(H_PDEV): Set wsH = Hoja(H_HIST): Set wsM = Hoja(H_MOV)
     nC = NumFilas(wsC): nP = NumFilas(wsP)
-    If nC > 0 Then c = Leer(wsC, NC_CUST)
+    ' CUSTODIA tiene ~20.000 filas: solo se lee la columna de folios; la fila completa se lee solo de las boletas que salen
+    If nC > 0 Then cv = LeerColumna(wsC, C_FOLIO, FILA_INI, FILA_INI + nC - 1)
     If nP > 0 Then p = Leer(wsP, NC_PDEV)
     Set dC = NuevoDic(): Set dP = NuevoDic(): Set dQC = NuevoDic(): Set dQP = NuevoDic()
     For r = 1 To nC
-        ks = KeyFolio(c(r, C_FOLIO))
+        ks = KeyFolio(cv(r, 1))
         If ks <> "" Then
             If Not dC.Exists(ks) Then dC.Add ks, r
         End If
@@ -2898,8 +2933,9 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
                         If mAcc(r) = "PRL" Then cierra(r) = True
                     Else
                         si = CLng(dC(ks))
+                        rc = FilaDe(wsC, si, NC_CUST)
                         nAP = nAP + 1
-                        For j = 1 To NC_CUST: addP(nAP, j) = c(si, j): Next j
+                        For j = 1 To NC_CUST: addP(nAP, j) = rc(1, j): Next j
                         addP(nAP, C_PD_NDEV) = mA(r, M_NDOC)
                         addP(nAP, C_PD_FECHA) = mFecha(r)
                         If mAcc(r) = "PDEV" Then
@@ -2909,7 +2945,7 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
                             addP(nAP, C_PD_TIPO) = "PRÓRROGA"
                             addP(nAP, C_PD_OBS) = "Reemplazada por el folio " & mFol(r) & " (prórroga N° " & Txt(mA(r, M_NDOC)) & ")" & IIf(Txt(mA(r, M_OBS)) <> "", " · " & Txt(mA(r, M_OBS)), "")
                         End If
-                        If Not dQC.Exists(ks) Then dQC.Add ks, 1
+                        If Not dQC.Exists(ks) Then dQC.Add ks, si
                         dC.Remove ks
                         nPdev = nPdev + 1
                         If mAcc(r) <> "PRO" Then cierra(r) = True   ' PRO: el antiguo sale ahora; la fila sigue abierta hasta que entre el nuevo
@@ -2918,10 +2954,11 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
                     ks = mFol(r)
                     If Not dC.Exists(ks) Then Err.Raise vbObjectError + 22, , "No encontré el folio " & ks & " en CUSTODIA para enviarlo al HISTORIAL BAJAS."
                     si = CLng(dC(ks))
+                    rc = FilaDe(wsC, si, NC_CUST)
                     nAH = nAH + 1
-                    For j = 1 To NDAT: addH(nAH, j) = c(si, j): Next j
-                    addH(nAH, C_BAJ_FING) = c(si, C_CUST_FING)
-                    addH(nAH, C_BAJ_PER) = c(si, C_CUST_PER)
+                    For j = 1 To NDAT: addH(nAH, j) = rc(1, j): Next j
+                    addH(nAH, C_BAJ_FING) = rc(1, C_CUST_FING)
+                    addH(nAH, C_BAJ_PER) = rc(1, C_CUST_PER)
                     addH(nAH, C_HIST_FBAJA) = mFecha(r)
                     addH(nAH, C_HIST_PERBAJA) = NombreMes(CDate(mFecha(r)))
                     If mAcc(r) = "COBR" Then
@@ -2933,7 +2970,7 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
                         addH(nAH, C_HIST_OBS) = "OTROS" & IIf(Txt(mA(r, M_NDOC)) <> "", " N° " & Txt(mA(r, M_NDOC)), "") & " · " & Txt(mA(r, M_OBS))
                         nOtro = nOtro + 1
                     End If
-                    If Not dQC.Exists(ks) Then dQC.Add ks, 1
+                    If Not dQC.Exists(ks) Then dQC.Add ks, si
                     dC.Remove ks
                     cierra(r) = True
                 Case "BACKP"
@@ -2953,19 +2990,34 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
     Next r
     If nAP + nAH + nAC = 0 Then Exit Sub
 
-    ' --- Armar las hojas nuevas en memoria y comprobar los conteos antes de escribir nada
-    ReDim nuevoC(1 To nC + nAC + 1, 1 To NC_CUST)
-    For r = 1 To nC
-        If Not dQC.Exists(KeyFolio(c(r, C_FOLIO))) Then
+    ' --- Preparar los cambios en memoria y comprobar los conteos antes de escribir nada
+    ' CUSTODIA: si salen pocas boletas se borran solo esas filas (segundos); si salen muchas, se reescribe la hoja entera como antes
+    rapido = (dQC.Count <= MAX_FILAS_BORRAR)
+    If rapido Then
+        nF = 0
+        ReDim filas(1 To dQC.Count + 1)
+        For Each kk In dQC.Keys
+            nF = nF + 1
+            filas(nF) = FILA_INI + CLng(dQC(kk)) - 1
+            If KeyFolio(wsC.Cells(filas(nF), C_FOLIO).Value2) <> CStr(kk) Then
+                Err.Raise vbObjectError + 24, , "La fila " & filas(nF) & " de CUSTODIA no es la del folio " & CStr(kk) & ". No se modificó nada."
+            End If
+        Next kk
+    Else
+        If nC > 0 Then c = Leer(wsC, NC_CUST)
+        ReDim nuevoC(1 To nC + nAC + 1, 1 To NC_CUST)
+        For r = 1 To nC
+            If Not dQC.Exists(KeyFolio(c(r, C_FOLIO))) Then
+                nKC = nKC + 1
+                For j = 1 To NC_CUST: nuevoC(nKC, j) = c(r, j): Next j
+            End If
+        Next r
+        If nC - nKC <> dQC.Count Then Err.Raise vbObjectError + 24, , "Las boletas que salen de CUSTODIA (" & dQC.Count & ") no coinciden con las que se quitan (" & (nC - nKC) & "). No se modificó nada."
+        For r = 1 To nAC
             nKC = nKC + 1
-            For j = 1 To NC_CUST: nuevoC(nKC, j) = c(r, j): Next j
-        End If
-    Next r
-    If nC - nKC <> dQC.Count Then Err.Raise vbObjectError + 24, , "Las boletas que salen de CUSTODIA (" & dQC.Count & ") no coinciden con las que se quitan (" & (nC - nKC) & "). No se modificó nada."
-    For r = 1 To nAC
-        nKC = nKC + 1
-        For j = 1 To NC_CUST: nuevoC(nKC, j) = addC(r, j): Next j
-    Next r
+            For j = 1 To NC_CUST: nuevoC(nKC, j) = addC(r, j): Next j
+        Next r
+    End If
     ReDim nuevoP(1 To nP + nAP + 1, 1 To NC_PDEV)
     For r = 1 To nP
         If Not dQP.Exists(KeyFolio(p(r, C_FOLIO))) Then
@@ -2994,7 +3046,17 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
         Proteger wsP
     End If
     Desproteger wsC
-    Escribir wsC, nuevoC, nKC, NC_CUST
+    If rapido Then
+        QuitarFiltros wsC                                   ' sin filtros activos, para que las filas que se borran sean exactamente esas
+        If nF > 0 Then BorrarFilasHoja wsC, filas, nF
+        If nAC > 0 Then EscribirBloques wsC, UltimaFila(wsC) + 1, addC, nAC, NC_CUST
+        AplicarFiltro wsC, NC_CUST
+        If NumFilas(wsC) <> nC - dQC.Count + nAC Then
+            Err.Raise vbObjectError + 26, , "Después de mover las boletas, CUSTODIA no quedó con las filas esperadas (" & (nC - dQC.Count + nAC) & "). Abre el respaldo para volver atrás."
+        End If
+    Else
+        Escribir wsC, nuevoC, nKC, NC_CUST
+    End If
     Proteger wsC
     Erase nuevoC: Erase nuevoP
 
@@ -3016,6 +3078,38 @@ Private Sub AplicarInmediatas(ByRef nPdev As Long, ByRef nCobro As Long, ByRef n
         Next r
         Proteger wsM
     End If
+End Sub
+
+' Una fila de datos de la hoja como arreglo (1 To 1, 1 To nCols); idx = posición dentro de la zona de datos (1 = primera fila de datos)
+Private Function FilaDe(ws As Worksheet, ByVal idx As Long, ByVal nCols As Long) As Variant
+    FilaDe = ws.Cells(FILA_INI + idx - 1, 1).Resize(1, nCols).Value2
+End Function
+
+' Borra filas enteras de una hoja de datos (desprotegida y sin filtros): de abajo hacia arriba, en tramos de filas seguidas
+Private Sub BorrarFilasHoja(ws As Worksheet, filas() As Long, ByVal n As Long)
+    Dim i As Long, j As Long, tmp As Long, a As Long, b As Long
+    For i = 2 To n                                          ' orden descendente (inserción)
+        tmp = filas(i)
+        j = i - 1
+        Do While j >= 1
+            If filas(j) >= tmp Then Exit Do
+            filas(j + 1) = filas(j)
+            j = j - 1
+        Loop
+        filas(j + 1) = tmp
+    Next i
+    i = 1
+    Do While i <= n
+        a = filas(i)
+        b = a
+        Do While i < n
+            If filas(i + 1) <> b - 1 Then Exit Do
+            b = filas(i + 1)
+            i = i + 1
+        Loop
+        ws.Rows(b & ":" & a).Delete
+        i = i + 1
+    Loop
 End Sub
 
 ' Ordena en memoria las filas de PARA DEVOLUCIÓN por RUT del deudor, N° de devolución y folio (el orden de los archivadores)
@@ -3209,6 +3303,13 @@ End Sub
 
 ' Botón REGISTRAR ENTREGA: pasa a HISTORIAL BAJAS (motivo DEVOLUCIÓN) todas las boletas marcadas «SÍ», con quién retira, su RUT, en calidad de y la fecha
 Public Sub RegistrarEntrega()
+    On Error Resume Next
+    Application.ScreenUpdating = False
+    RegistrarEntregaInt
+    Application.ScreenUpdating = True
+End Sub
+
+Private Sub RegistrarEntregaInt()
     Dim ws As Worksheet, wsP As Worksheet, wsH As Worksheet, wsM As Worksheet, v As Variant, u As Long, i As Long, j As Long, k As String, si As Long
     Dim nombre As String, rutRet As String, calidad As String, fecha As Double, ok As Boolean, hoy As Double, marca As String, malas As String
     Dim p As Variant, nP As Long, dP As Object, dQuitar As Object, hist() As Variant, keep() As Variant, bit() As Variant
@@ -3287,11 +3388,13 @@ Public Sub RegistrarEntrega()
         MensajeEnt "No hay boletas marcadas. Escribe «SÍ» en la columna Entregar de las que salen.", 2
         Exit Sub
     End If
+    Application.ScreenUpdating = True
     If Msj("Se entregarán " & nMarc & " boleta(s):" & vbCrLf & vbCrLf & "   Retira: " & quien & vbCrLf & _
            "   Fecha: " & Format(fecha, "dd-mm-yyyy") & vbCrLf & vbCrLf & "Quedarán RETIRADAS y pasarán a HISTORIAL BAJAS. ¿Confirmas?", vbQuestion + vbYesNo, "Registrar entrega") = vbNo Then Exit Sub
+    Application.ScreenUpdating = False
 
     etapa = "guardando el respaldo"
-    If Not Respaldo("antes_entrega", rutaResp) Then Exit Sub
+    If Not RespaldoDelDia("antes_entrega", rutaResp) Then Exit Sub
 
     ' --- datos del comprobante (antes de mover las boletas)
     cN = nMarc: cRetira = nombre: cRRut = rutRet: cCalidad = calidad: cFecha = fecha
@@ -3358,6 +3461,7 @@ Public Sub RegistrarEntrega()
     ActualizarIndicadores
     ListarEntrega IIf(Txt(ws.Range(V_BUSCA).Value2) = "", 2, 1)
     MensajeEnt "Listo: " & nMarc & " boleta(s) entregadas a " & quien & " el " & Format(fecha, "dd-mm-yyyy") & ". Quedaron RETIRADAS en el HISTORIAL BAJAS.", 1
+    Application.ScreenUpdating = True
     If Msj("Entrega registrada (" & nMarc & " boletas)." & vbCrLf & vbCrLf & "¿Imprimir el comprobante para firmar?", vbQuestion + vbYesNo, "Comprobante de entrega") = vbYes Then ImprimirComprobante
     Exit Sub
 
@@ -3372,12 +3476,18 @@ End Sub
 
 ' Botón BUSCAR: lista las boletas PARA DEVOLUCIÓN del RUT, folio o N° de documento escrito
 Public Sub BuscarEntrega()
+    On Error Resume Next
+    Application.ScreenUpdating = False
     ListarEntrega 1
+    Application.ScreenUpdating = True
 End Sub
 
 ' Botón VER TODO PARA DEVOLUCIÓN: todo lo que espera retiro, ordenado por RUT
 Public Sub VerPendientes()
+    On Error Resume Next
+    Application.ScreenUpdating = False
     ListarEntrega 2
+    Application.ScreenUpdating = True
 End Sub
 
 ' Botón LIMPIAR de ENTREGAR
@@ -3413,10 +3523,12 @@ Public Sub EntregaCambio(ByVal Target As Range)
     If Application.Intersect(Target, ws.Range(V_BUSCA)) Is Nothing Then GoTo Salida
     If Txt(ws.Range(V_BUSCA).Value2) = "" Then GoTo Salida
     Application.EnableEvents = False
+    Application.ScreenUpdating = False
     ListarEntrega 1
 Salida:
     On Error Resume Next
     Application.EnableEvents = True
+    Application.ScreenUpdating = True
 End Sub
 
 ' Texto «emisor · deudor (RUT) · monto» de una fila de la hoja PARA DEVOLUCIÓN ya leída en memoria
@@ -4626,6 +4738,47 @@ Private Sub Acelerar(ByVal activar As Boolean)
         End If
     End With
 End Sub
+
+'==============================================================================
+' VELOCIDAD · cronómetro por etapas y respaldo del día
+'==============================================================================
+Private Sub CronoIniciar()
+    mTUlt = Timer: mTSum = 0: mTEtapas = ""
+End Sub
+
+' Lo que sigue no cuenta el tiempo que tardó el usuario en contestar una pregunta
+Private Sub CronoSaltar()
+    mTUlt = Timer
+End Sub
+
+Private Sub CronoEtapa(ByVal nombre As String)
+    Dim t As Double
+    t = Timer - mTUlt
+    If t < 0 Then t = t + 86400                              ' pasó la medianoche
+    mTSum = mTSum + t
+    mTEtapas = mTEtapas & IIf(mTEtapas = "", "", " · ") & nombre & " " & Format(t, "0.0")
+    mTUlt = Timer
+End Sub
+
+' Texto para el final del mensaje: el tiempo total; si fue lento (más de 8 s), también cuánto tardó cada etapa (para saber qué ajustar)
+Private Function CronoTxt() As String
+    CronoTxt = "   Tiempo: " & Format(mTSum, "0.0") & " s" & IIf(mTSum > 8, " (" & mTEtapas & ")", "")
+End Function
+
+' Respaldo de REGISTRAR y ENTREGAR. Copiar el libro entero (~30 MB) tarda mucho: se guarda el primero de cada día de trabajo
+' (desde que se abrió el libro) y ese mismo sirve para los registros siguientes del día. CARGAR GLOBAL, CONSOLIDAR, BAJAS y
+' CERRAR MES siguen guardando el suyo cada vez. Para uno en cada registro: RESPALDO_CADA_REGISTRO = True.
+Private Function RespaldoDelDia(ByVal motivo As String, ByRef destino As String) As Boolean
+    If Not RESPALDO_CADA_REGISTRO And gRespDia = CDbl(Date) And gUltimoRespaldo <> "" Then
+        If Dir(gUltimoRespaldo) <> "" Then
+            destino = gUltimoRespaldo
+            RespaldoDelDia = True
+            Exit Function
+        End If
+    End If
+    RespaldoDelDia = Respaldo(motivo, destino)
+    If RespaldoDelDia Then gRespDia = CDbl(Date)
+End Function
 
 '==============================================================================
 ' RESPALDO (si no se puede guardar, NO se sigue)

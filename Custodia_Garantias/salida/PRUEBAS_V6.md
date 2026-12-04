@@ -8,6 +8,15 @@
 3. Debe abrir en **INICIO** (portada nueva) con la versión **6.1** al pie. Las hojas están protegidas (clave `tesoreria`).
 4. Cuenta de partida (octubre 2026): **CUSTODIA 19.897 · PARA DEVOLUCIÓN 231 · HISTORIAL BAJAS 86 · incidencias 44 · GLOBAL 20.258**.
 
+## A01. Velocidad — prueba nueva de la v6.3
+
+| N° | Haz esto | Debe pasar |
+|---|---|---|
+| A01.1 | Abre el archivo y mira la **barra de estado** (abajo a la izquierda) | Dice «Libro listo · las macros de apertura tardaron X s». Anota X **y cuántos segundos pasaron desde que hiciste doble clic hasta ver INICIO**: la diferencia es lo que tarda Excel en leer las ~700.000 celdas de CUSTODIA y GLOBAL |
+| A01.2 | **REGISTRAR LOS OK** con **una** devolución (la primera del día: pasa por el respaldo) | El mensaje final termina con «Tiempo: X s». Si X es mayor que 8, trae entre paréntesis lo que tardó cada etapa (revisar · respaldo · bitácora · mover boletas · cifras): **mándame ese texto** |
+| A01.3 | Otra devolución más, el mismo día | No guarda respaldo nuevo (usa el primero del día) y debería tardar unos pocos segundos |
+| A01.4 | **ENTREGAR** una boleta | Igual: sin respaldo nuevo; entrega y deja la lista actualizada en pocos segundos |
+
 ## A00. Apertura del libro — prueba nueva de la v6.2
 
 | N° | Haz esto | Debe pasar |
@@ -44,7 +53,7 @@ Desde INICIO → **REGISTRAR**.
 | # | Qué haces | Resultado esperado |
 |---|---|---|
 | B1 | Tipo **DEVOLUCIÓN** · N° **2999** · fecha de hoy · folio **647420** (de CUSTODIA) → **REVISAR** | Resultado **OK**; «Qué pasará»: pasa a PARA DEVOLUCIÓN. Nada se guardó (CUSTODIA sigue en 19.897) |
-| B2 | **REGISTRAR LOS OK** → Confirmar | Se guarda un **respaldo** (`…_antes_registro` en la carpeta Respaldos) y el mensaje final dice que la boleta ya salió a PARA DEVOLUCIÓN. CUSTODIA **19.896** · PARA DEVOLUCIÓN **232** (la fila nueva queda en su RUT 92.264.000-9, con N° 2999, tipo DEVOLUCIÓN). **Las tarjetas de INICIO cambian al instante** (EN CUSTODIA 19.896 · PARA DEVOLUCIÓN 232) y sigue en **CUADRA** (19.896 + 232 + 86 + 0 + 44) |
+| B2 | **REGISTRAR LOS OK** → Confirmar | Se guarda un **respaldo** (`…_antes_registro` en la carpeta Respaldos; si ya registraste o entregaste algo hoy, se reutiliza el primero del día) y el mensaje final dice que la boleta ya salió a PARA DEVOLUCIÓN. CUSTODIA **19.896** · PARA DEVOLUCIÓN **232** (la fila nueva queda en su RUT 92.264.000-9, con N° 2999, tipo DEVOLUCIÓN). **Las tarjetas de INICIO cambian al instante** (EN CUSTODIA 19.896 · PARA DEVOLUCIÓN 232) y sigue en **CUADRA** (19.896 + 232 + 86 + 0 + 44) |
 | B3 | Tipo **COBRO** · fecha de hoy · folio **647396** → registrar | CUSTODIA **19.895** · HISTORIAL BAJAS 87 (motivo **COBRO**, obs. «ENVIADA A COBRO…») · PARA DEVOLUCIÓN no cambia |
 | B4 | Tipo **OTROS** · fecha de hoy · un folio de CUSTODIA **sin** Observación → REVISAR | **ERROR**: «En OTROS escribe la observación (qué se solicitó)». Escribe una y repite: OK (no lo registres, o anótalo en tu tabla de control) |
 | B5 | Tipo **DEVOLUCIÓN** con **999999** (no existe) y el folio **647420** otra vez (ya está PARA DEVOLUCIÓN) | Ambos **ERROR**: «no está en CUSTODIA ni en el historial: revisa el número» y «ya está PARA DEVOLUCIÓN (fuera de custodia)»; quedan en la hoja con su motivo. También prueba el folio **647396** (ya salió por cobro): «ya salió de custodia… usa REINGRESO» |

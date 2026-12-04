@@ -1,6 +1,6 @@
-"""Flujo simple para el equipo (Control de Custodia de Garantías v6.1): 3 páginas A4 horizontales.
+"""Flujo simple para el equipo (Control de Custodia de Garantías v6.3): 3 páginas A4 horizontales.
 Genera flujo_simple.html; luego:  node render.js flujo_simple.html SALIDA FLUJO_SIMPLE_PARA_EL_EQUIPO.pdf
-Todo el contenido sale de lo que hace la planilla v6.1 (ver salida/MANUAL.md); no lleva datos reales."""
+Todo el contenido sale de lo que hace la planilla v6.3 (ver salida/MANUAL.md); no lleva datos reales."""
 import sys
 
 CSS = """
@@ -157,7 +157,7 @@ def pagina3():
   <div class="s"><span class="tit">4 · REVISAR BAJAS</span>Lo que Contabilidad ya no informa y ningún correo explica: eliges el motivo y <b>PROCESAR BAJAS</b>.</div><div class="f">➜</div>
   <div class="s" style="background:#E8F5E9;border-color:#2E7D32"><span class="tit" style="color:#1B5E20">5 · CERRAR MES</span>Entran los ingresos y prórrogas nuevas; se guarda la <b>foto mensual</b> de las cifras.</div>
  </div>
- <div class="regla" style="margin-top:8px">🛡 Antes de cargar, consolidar, dar de baja, entregar o cerrar, la planilla guarda sola una <b>copia de respaldo</b> (carpeta <i>Respaldos</i>). Si no puede, <b>no sigue</b>.</div>
+ <div class="regla" style="margin-top:8px">🛡 Antes de cargar, consolidar, dar de baja o cerrar —y en el primer registro o entrega del día— la planilla guarda sola una <b>copia de respaldo</b> (carpeta <i>Respaldos</i>). Si no puede, <b>no sigue</b>.</div>
 
  <div class="fila2">
   <div class="caja" style="flex:1.1"><h3>📊 INFORMES (botón en INICIO)</h3>

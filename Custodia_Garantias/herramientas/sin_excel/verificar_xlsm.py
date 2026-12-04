@@ -1,4 +1,4 @@
-"""Verifica el .xlsm armado sin Excel (v6.1). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
+"""Verifica el .xlsm armado sin Excel (v6.3). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
 Con el JSON de la carga inicial también comprueba que las hojas CUSTODIA, PARA DEVOLUCIÓN y HISTORIAL BAJAS cuadran con la GLOBAL."""
 import html
 import io
@@ -129,7 +129,31 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.1"' in fuente_bas, "el módulo es la v6.1 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.3"' in fuente_bas, "el módulo es la v6.3 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+# --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
+bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
+
+
+def cuerpo(nombre):
+    m_ = re.search(r"^(?:Public|Private) (?:Sub|Function) %s\(.*?^End (?:Sub|Function)" % nombre, bas_sin_com, re.M | re.S)
+    return m_.group(0) if m_ else ""
+
+
+ok_env = True
+for pub, interno in (("RegistrarLote", "RegistrarLoteInt"), ("RevisarRegistro", "RevisarRegistroInt"), ("RegistrarEntrega", "RegistrarEntregaInt"),
+                     ("BuscarEntrega", "ListarEntrega 1"), ("VerPendientes", "ListarEntrega 2")):
+    cp = cuerpo(pub)
+    ok_env &= bool(cp) and cp.index("ScreenUpdating = False") < cp.index(interno) < cp.rindex("ScreenUpdating = True") and "On Error Resume Next" in cp
+chk(ok_env, "REGISTRAR, REVISAR, ENTREGAR y las búsquedas apagan la pantalla al empezar y la encienden SIEMPRE al terminar (envoltorios Public Sub -> Private Sub ...Int)")
+ap = cuerpo("AplicarInmediatas")
+chk(ap.count("Leer(wsC, NC_CUST)") == 1 and "rapido = (dQC.Count <= MAX_FILAS_BORRAR)" in ap and "BorrarFilasHoja wsC, filas, nF" in ap and "FilaDe(wsC, si, NC_CUST)" in ap
+    and re.search(r"Else\s+If nC > 0 Then c = Leer\(wsC, NC_CUST\)", ap) and "MAX_FILAS_BORRAR As Long = 150" in fuente_bas,
+    "AplicarInmediatas: sacar pocas boletas borra solo sus filas (no reescribe las ~20.000 de CUSTODIA); la hoja entera solo se lee si salen más de 150")
+chk('RespaldoDelDia("antes_registro"' in cuerpo("RegistrarLoteInt") and 'RespaldoDelDia("antes_entrega"' in cuerpo("RegistrarEntregaInt") and "RESPALDO_CADA_REGISTRO As Boolean = False" in fuente_bas
+    and all('Respaldo("%s"' % mot in fuente_bas for mot in ("antes_cargar", "antes_consolidar", "antes_bajas", "antes_salidas", "antes_cierre")),
+    "respaldo: REGISTRAR y ENTREGAR guardan uno por día de trabajo; CARGAR GLOBAL, CONSOLIDAR, BAJAS y CERRAR MES siguen guardando el suyo cada vez")
+ab = cuerpo("AlAbrir")
+chk("ScreenUpdating = False" in ab and "ScreenUpdating = True" in ab and "tardaron" in ab, "AlAbrir: protege las hojas con la pantalla quieta y muestra cuánto tardaron las macros de apertura")
 from oletools.olevba import VBA_Parser  # noqa: E402
 vp = VBA_Parser(os.path.basename(xlsm), data=open(xlsm, "rb").read())
 nombres = [(m[2], len(m[3])) for m in vp.extract_macros()]
