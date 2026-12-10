@@ -35,7 +35,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.5"
+Public Const VERSION_MACRO As String = "6.5.1"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -110,6 +110,7 @@ Private Const C_INC_LISTA As Long = 24             '              ¿Lista para en
 Private Const C_INC_ENVIADA As Long = 25           '              Enviada a Garantías (fecha)
 Private Const C_INC_RESP As Long = 26              '              Respuesta de Garantías (se escribe a mano)
 Private Const NC_INC_EXT As Long = 26              ' INCIDENCIAS completa A:Z (Leer y Escribir siguen usando solo A:U)
+Private Const MIN_TEXTO_INC As Long = 15           ' un Fundamento o una Solicitud escritos tienen al menos 15 letras (un "." o un "-" cuenta como vacío)
 Private Const CELDA_PARA As String = "G4"          ' INCIDENCIAS: correo(s) de Garantías (separados por ;)
 Private Const CORREO_SALUDO As String = "Estimados:"
 Private Const CORREO_FIRMA As String = "Saludos cordiales,<br>Tesorería SERVIU Metropolitano"
@@ -1203,7 +1204,10 @@ Private Function FraseNormal(ByVal s As String) As String
     Do While Len(s) > 0
         If Right$(s, 1) = "-" Or Right$(s, 1) = " " Then s = Left$(s, Len(s) - 1) Else Exit Do
     Loop
-    If s = "" Then Exit Function
+    If s = "" Then                                       ' incidencia sin texto: se nombra igual que las "SIN DETALLE INFORMADO"
+        FraseNormal = "Sin detalle informado"
+        Exit Function
+    End If
     s = UCase$(Left$(s, 1)) & LCase$(Mid$(s, 2))
     For i = 1 To Len(s) - 2
         If Mid$(s, i, 2) = ". " Then s = Left$(s, i + 1) & UCase$(Mid$(s, i + 2, 1)) & Mid$(s, i + 3)
@@ -1232,7 +1236,7 @@ Private Function SolicitudBase(ByVal clase As Long, ByVal hayRefoliado As Boolea
         Case 4
             SolicitudBase = "Corregir con Contabilidad la clasificación del documento en la GLOBAL, según el registro de Tesorería."
         Case 5
-            SolicitudBase = ""
+            SolicitudBase = ""                                   ' SIN DETALLE: la Solicitud la escribe la persona (columna W)
         Case Else
             SolicitudBase = "Revisar el caso e informar a Tesorería su estado, para regularizarlo."
     End Select
@@ -1339,8 +1343,6 @@ Private Sub CalcularIncidencias(ByRef inc As Variant, ByRef nI As Long, ByRef fu
                 falta(r) = "FALTA: el folio ya está en HISTORIAL BAJAS (revisa si la incidencia queda RESUELTA)"
             ElseIf Not dG.Exists(k) Then
                 falta(r) = "FALTA: la GLOBAL cargada ya no informa este folio (revisa si se cierra la incidencia)"
-            ElseIf clase(r) = 5 Then
-                falta(r) = "FALTA: sin detalle; completa la columna Incidencia (R) antes de enviar"
             End If
         End If
     Next r
@@ -1362,8 +1364,14 @@ Private Sub FilasVisiblesInc(ByVal nI As Long, ByRef vis() As Boolean)
     Next ar
 End Sub
 
-' Escribe la columna X (LISTA / FALTA: ...) en las VIGENTES según lo calculado y lo que hay hoy en Fundamento y Solicitud
-Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef falta() As String, ByVal mostrar As Boolean, _
+' Un Fundamento o una Solicitud "vacíos": sin texto o con menos de MIN_TEXTO_INC letras (por ejemplo un solo ".")
+Private Function TextoVacio(ByVal s As String) As Boolean
+    TextoVacio = (Len(Trim$(s)) < MIN_TEXTO_INC)
+End Function
+
+' Escribe la columna X (LISTA / FALTA: ...) en las VIGENTES según lo calculado y lo que hay hoy en Fundamento y Solicitud.
+' Las SIN DETALLE (clase 5) no se pueden armar solas: la persona escribe el Fundamento (V) y la Solicitud (W), y con eso quedan LISTAS.
+Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef clase() As Long, ByRef falta() As String, ByVal mostrar As Boolean, _
                             ByRef nListas As Long, ByRef nFalta As Long, ByRef detMotivos As String)
     Dim wsI As Worksheet, actual As Variant, vX() As Variant, r As Long, k As Long, motivo As String
 
@@ -1376,9 +1384,17 @@ Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef falta(
         If UCase$(Txt(inc(r, C_INC_ESTADO))) = "VIGENTE" Then
             motivo = falta(r)
             If motivo = "" Then
-                If Txt(actual(r, 1)) = "" Then
+                If clase(r) = 5 Then
+                    If TextoVacio(Txt(actual(r, 1))) And TextoVacio(Txt(actual(r, 2))) Then
+                        motivo = "FALTA: sin detalle; escribe tú el Fundamento (V) y la Solicitud (W)"
+                    ElseIf TextoVacio(Txt(actual(r, 1))) Then
+                        motivo = "FALTA: sin detalle; escribe tú el Fundamento (columna V)"
+                    ElseIf TextoVacio(Txt(actual(r, 2))) Then
+                        motivo = "FALTA: sin detalle; escribe tú la Solicitud (columna W)"
+                    End If
+                ElseIf TextoVacio(Txt(actual(r, 1))) Then
                     motivo = "FALTA: presiona ARMAR FUNDAMENTOS"
-                ElseIf Txt(actual(r, 2)) = "" Then
+                ElseIf TextoVacio(Txt(actual(r, 2))) Then
                     motivo = "FALTA: escribe la Solicitud a Garantías (columna W)"
                 End If
             End If
@@ -1562,7 +1578,9 @@ Public Sub ArmarFundamentos()
     For r = 1 To nI
         If UCase$(Txt(inc(r, C_INC_ESTADO))) = "VIGENTE" Then
             nVig = nVig + 1
-            If Txt(actual(r, 1)) <> "" Or Txt(actual(r, 2)) <> "" Then nPrev = nPrev + 1
+            If clase(r) <> 5 Then
+                If Not TextoVacio(Txt(actual(r, 1))) Or Not TextoVacio(Txt(actual(r, 2))) Then nPrev = nPrev + 1
+            End If
         End If
     Next r
     If nVig = 0 Then
@@ -1584,10 +1602,10 @@ Public Sub ArmarFundamentos()
     For r = 1 To nI
         vF(r, 1) = actual(r, 1): vS(r, 1) = actual(r, 2)
         If UCase$(Txt(inc(r, C_INC_ESTADO))) = "VIGENTE" Then
-            If reemplazar Or Txt(actual(r, 1)) = "" Then
+            If reemplazar Or TextoVacio(Txt(actual(r, 1))) Then       ' las SIN DETALLE traen fund/solic vacíos: lo que escribió la persona no se toca
                 If fund(r) <> "" Then vF(r, 1) = TextoSeguro(fund(r)): nEsc = nEsc + 1
             End If
-            If reemplazar Or Txt(actual(r, 2)) = "" Then
+            If reemplazar Or TextoVacio(Txt(actual(r, 2))) Then
                 If solic(r) <> "" Then vS(r, 1) = TextoSeguro(solic(r))
             End If
         End If
@@ -1601,7 +1619,7 @@ Public Sub ArmarFundamentos()
     Proteger wsI
 
     etapa = "revisando qué falta"
-    AplicarRevision inc, nI, falta, False, nListas, nFalta, detMotivos
+    AplicarRevision inc, nI, clase, falta, False, nListas, nFalta, detMotivos
     Msj "Fundamentos armados." & vbCrLf & vbCrLf & _
         "   • Incidencias VIGENTES: " & nVig & vbCrLf & _
         "   • Fundamentos escritos o actualizados: " & nEsc & vbCrLf & _
@@ -1634,7 +1652,7 @@ Public Sub RevisarIncidencias()
         Msj "No hay incidencias para revisar.", vbInformation, TIT
         Exit Sub
     End If
-    AplicarRevision inc, nI, falta, True, nListas, nFalta, detMotivos
+    AplicarRevision inc, nI, clase, falta, True, nListas, nFalta, detMotivos
     Exit Sub
 Fallo:
     On Error Resume Next
@@ -1793,7 +1811,7 @@ Public Sub PrepararCorreoGarantias()
         Msj "No hay incidencias.", vbInformation, TIT
         Exit Sub
     End If
-    AplicarRevision inc, nI, falta, False, nListas, nFalta, detMotivos
+    AplicarRevision inc, nI, clase, falta, False, nListas, nFalta, detMotivos
     actual = wsI.Cells(FILA_INI, C_INC_FUND).Resize(nI, 5).Value2      ' V:Z como están en la hoja: Fundamento, Solicitud, Lista, Enviada, Respuesta
     FilasVisiblesInc nI, vis
 
@@ -1874,7 +1892,8 @@ Public Sub PrepararCorreoGarantias()
         For i = gIni(g) To gFin(g)
             k = sel(ord(i))
             ant = ""
-            If refol(k) Then ant = "En CUSTODIA: " & refolTxt(k) & "."
+            If clase(k) = 5 Then ant = "Fundamento: " & Txt(actual(k, 1))          ' SIN DETALLE: lo escribió la persona en la columna V
+            If refol(k) Then ant = ant & IIf(ant <> "", " ", "") & "En CUSTODIA: " & refolTxt(k) & "."
             If resto(k) <> "" Then ant = ant & IIf(ant <> "", " ", "") & "Obs. de arqueos: " & resto(k) & "."
             If Txt(actual(k, 2)) <> Txt(actual(r, 2)) Then ant = ant & IIf(ant <> "", " ", "") & "Solicitud específica: " & Txt(actual(k, 2))
             ft = AFecha(inc(k, C_FTERM), ok)

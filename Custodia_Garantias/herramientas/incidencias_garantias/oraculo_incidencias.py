@@ -63,7 +63,7 @@ def frase_normal(s):
     while s and s[-1] in "- ":
         s = s[:-1]
     if not s:
-        return ""
+        return "Sin detalle informado"      # incidencia sin texto: se nombra igual que las «SIN DETALLE INFORMADO»
     s = s[:1].upper() + s[1:].lower()
     for i in range(len(s) - 2):
         if s[i:i + 2] == ". ":
@@ -118,6 +118,15 @@ def miles(x):
     return "{:,.0f}".format(x).replace(",", ".")
 
 
+def leer_manual(wb):
+    """{folio: (Fundamento, Solicitud)} tal como están hoy en las columnas V y W de INCIDENCIAS."""
+    m = {}
+    for r in wb["INCIDENCIAS"].iter_rows(min_row=6, max_col=23, values_only=True):
+        if r[11] is not None:
+            m[key_folio(r[11])] = (txt(r[21]) if len(r) > 21 else "", txt(r[22]) if len(r) > 22 else "")
+    return m
+
+
 def cargar(libro, glob):
     wb = load_workbook(libro, read_only=True, data_only=True)
 
@@ -126,13 +135,16 @@ def cargar(libro, glob):
     cust, inc = filas("CUSTODIA", 20), filas("INCIDENCIAS", 21)
     pdev = filas("PARA DEVOLUCIÓN", 24) if "PARA DEVOLUCIÓN" in wb.sheetnames else []
     hist = filas("HISTORIAL BAJAS", 23)
+    manual = leer_manual(wb)
     wg = load_workbook(glob, read_only=True)
     g = {key_folio(r[11]) for r in list(wg[wg.sheetnames[0]].iter_rows(values_only=True))[1:] if r[11] is not None}
-    return cust, inc, pdev, hist, g
+    return cust, inc, pdev, hist, g, manual
 
 
-def calcular(cust, inc, pdev, hist, g, per_global):
-    """Réplica de CalcularIncidencias(): una dict por incidencia con clase, fundamento, solicitud, refoliado y 'falta'."""
+def calcular(cust, inc, pdev, hist, g, per_global, manual=None):
+    """Réplica de CalcularIncidencias(): una dict por incidencia con clase, fundamento, solicitud, refoliado y 'falta'.
+    manual = {folio: (Fundamento, Solicitud)} con lo que la persona escribió en V y W; solo se usa en las SIN DETALLE (clase 5), que no se arman solas."""
+    manual = manual or {}
     dC = {key_folio(r[11]) for r in cust}
     dP = {key_folio(r[11]) for r in pdev}
     dH = {key_folio(r[11]) for r in hist}
@@ -168,17 +180,44 @@ def calcular(cust, inc, pdev, hist, g, per_global):
                 falta = "FALTA: el folio ya está en HISTORIAL BAJAS (revisa si la incidencia queda RESUELTA)"
             elif k not in g:
                 falta = "FALTA: la GLOBAL cargada ya no informa este folio (revisa si se cierra la incidencia)"
-            elif clase == 5:
-                falta = "FALTA: sin detalle; completa la columna Incidencia (R) antes de enviar"
-            d.update(clase=clase, base=base, resto=resto, refol=bool(fol), texto_refol=texto_refol, folios_refol=fol, falta=falta,
-                     fund=fundamento_texto(txt(r[11]), clase, base, resto, per_global, txt(r[18]), txt(r[19]), texto_refol),
-                     solic=solicitud_base(clase, bool(fol)))
+            fund = fundamento_texto(txt(r[11]), clase, base, resto, per_global, txt(r[18]), txt(r[19]), texto_refol)
+            solic = solicitud_base(clase, bool(fol))
+            if clase == 5:                                  # SIN DETALLE: el texto lo escribe la persona (columnas V y W)
+                fund, solic = manual.get(k, ("", ""))
+            d.update(clase=clase, base=base, resto=resto, refol=bool(fol), texto_refol=texto_refol, folios_refol=fol, falta=falta, fund=fund, solic=solic)
         out.append(d)
     return out
 
 
+MIN_TEXTO_INC = 15      # un Fundamento o una Solicitud escritos tienen al menos 15 letras (un "." cuenta como vacío)
+
+
+def texto_vacio(s):
+    return len(txt(s)) < MIN_TEXTO_INC
+
+
+def estado_x(d):
+    """Réplica de AplicarRevision(): lo que dice la columna X de una incidencia VIGENTE ("LISTA" o "FALTA: ...")."""
+    if d["falta"]:
+        return d["falta"]
+    v, w = texto_vacio(d["fund"]), texto_vacio(d["solic"])
+    if d["clase"] == 5:
+        if v and w:
+            return "FALTA: sin detalle; escribe tú el Fundamento (V) y la Solicitud (W)"
+        if v:
+            return "FALTA: sin detalle; escribe tú el Fundamento (columna V)"
+        if w:
+            return "FALTA: sin detalle; escribe tú la Solicitud (columna W)"
+        return "LISTA"
+    if v:
+        return "FALTA: presiona ARMAR FUNDAMENTOS"
+    if w:
+        return "FALTA: escribe la Solicitud a Garantías (columna W)"
+    return "LISTA"
+
+
 # ------------------------------------------------------------------ informe (réplica de PrepararCorreoGarantias)
-RANGO = {1: "1", 6: "2", 2: "3", 3: "4", 4: "5", 0: "6"}
+RANGO = {1: "1", 6: "2", 2: "3", 3: "4", 4: "5", 5: "6", 0: "6"}
 TH = 'bgcolor="#1F3864" style="background:#1F3864;color:#FFFFFF;font-weight:bold"'
 
 
@@ -243,6 +282,8 @@ def informe(items, per_inf, per_global, corte, hoy, para=""):
         for j, it in enumerate(lst, 1):
             r = it["r"]
             ant = []
+            if it["clase"] == 5:                              # SIN DETALLE: el fundamento lo escribió la persona en la columna V
+                ant.append("Fundamento: %s" % it["fund"])
             if it["refol"]:
                 ant.append("En CUSTODIA: %s." % it["texto_refol"])
             if it["resto"]:
@@ -289,16 +330,16 @@ if __name__ == "__main__":
     periodo = sys.argv[4] if len(sys.argv) > 4 else "Noviembre 2026"      # BASE GLOBAL cargada hoy (la del mes que se está arqueando)
     corte = sys.argv[5] if len(sys.argv) > 5 else "30-11-2026"
     os.makedirs(salida, exist_ok=True)
-    cust, inc, pdev, hist, g = cargar(libro, glob)
-    calc = calcular(cust, inc, pdev, hist, g, periodo)
+    cust, inc, pdev, hist, g, manual = cargar(libro, glob)
+    calc = calcular(cust, inc, pdev, hist, g, periodo, manual)
     vig = [d for d in calc if d["vigente"]]
-    listas = [d for d in vig if not d["falta"]]
+    listas = [d for d in vig if estado_x(d) == "LISTA"]
     per_inf, items, otros = elegir_para_informe(listas)
     asunto, cuerpo = informe(items, per_inf, periodo, corte, "10-12-2026")
     open(os.path.join(salida, "informe_garantias.html"), "w", encoding="utf-8").write(
         '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff"><div style="width:860px;padding:16px">' + cuerpo + "</div></body>")
-    res = {"asunto": asunto, "arqueo_del_informe": per_inf, "otros_arqueos_fuera": otros, "vigentes": len(vig), "listas": len(listas), "con_falta": [(txt(d["r"][11]), d["falta"]) for d in vig if d["falta"]],
+    res = {"asunto": asunto, "arqueo_del_informe": per_inf, "otros_arqueos_fuera": otros, "vigentes": len(vig), "listas": len(listas), "con_falta": [(txt(d["r"][11]), estado_x(d)) for d in vig if estado_x(d) != "LISTA"],
            "por_clase": collections.Counter(d["clase"] for d in vig), "refoliado": sum(1 for d in vig if d["refol"]),
-           "fund_ejemplo": {txt(d["r"][11]): d["fund"] for d in vig if txt(d["r"][11]) in ("46449", "597853", "783184", "60834", "43758", "821778")}}
+           "fund_ejemplo": {txt(d["r"][11]): d["fund"] for d in vig[:6]}}
     json.dump(res, open(os.path.join(salida, "resumen.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
     print(asunto); print("arqueo del informe:", per_inf, "· de otros arqueos (fuera):", otros); print("vigentes", len(vig), "listas", len(listas), "con falta", res["con_falta"], "refoliado", res["refoliado"], dict(res["por_clase"]))

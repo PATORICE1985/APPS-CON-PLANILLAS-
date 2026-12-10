@@ -53,5 +53,35 @@ chk("arqueo de Octubre 2026" in asunto and "OCTUBRE 2026" in cuerpo and "arqueo 
     "informe: asunto y encabezado dicen Octubre 2026; la GLOBAL de Noviembre se cita solo como verificación a la fecha")
 chk("Noviembre 2026" not in asunto, "informe: el asunto no menciona el mes que se está arqueando")
 
+# --- SIN DETALLE (clase 5): no se arma sola y NO manda a editar la columna R (está protegida); la persona escribe V y W
+def fila_inc(folio, detalle):
+    r = [None] * 21
+    r[2], r[4], r[11], r[16], r[17], r[18], r[19], r[20] = "77", 76000000, folio, 1932560, detalle, "Octubre 2026", "Octubre 2026", "VIGENTE"
+    return tuple(r)
+
+
+filas_cust = []
+calc = o.calcular(filas_cust, [fila_inc("900001", "SIN DETALLE INFORMADO"), fila_inc("900002", "NO HA INGRESADO A TESORERIA")], [], [], {"900001", "900002"}, "Octubre 2026")
+sd, normal = calc
+chk(sd["clase"] == 5 and sd["falta"] == "" and sd["fund"] == "" and sd["solic"] == "", "SIN DETALLE: la clase 5 no se arma sola (Fundamento y Solicitud quedan vacíos) y ya no pide editar la columna R")
+chk(o.estado_x(sd) == "FALTA: sin detalle; escribe tú el Fundamento (V) y la Solicitud (W)", "SIN DETALLE sin texto: el mensaje manda a escribir V y W (no a la columna R)")
+chk("(R)" not in o.estado_x(sd) and "Incidencia" not in o.estado_x(sd), "SIN DETALLE: el mensaje no menciona la columna R, que está protegida")
+chk(o.estado_x(normal) == "LISTA", "una incidencia normal sale LISTA con su fundamento y solicitud armados")
+man = {"900001": ("Folio informado por Contabilidad sin antecedente de ingreso en Tesorería; se pide revisar su recepción.", "")}
+sd = o.calcular(filas_cust, [fila_inc("900001", "SIN DETALLE INFORMADO")], [], [], {"900001"}, "Octubre 2026", man)[0]
+chk(o.estado_x(sd) == "FALTA: sin detalle; escribe tú la Solicitud (columna W)", "SIN DETALLE con Fundamento pero sin Solicitud: pide solo la Solicitud")
+man = {"900001": (".", "Informar a Tesorería el estado del documento.")}
+sd = o.calcular(filas_cust, [fila_inc("900001", "SIN DETALLE INFORMADO")], [], [], {"900001"}, "Octubre 2026", man)[0]
+chk(o.estado_x(sd) == "FALTA: sin detalle; escribe tú el Fundamento (columna V)", "un '.' en el Fundamento cuenta como vacío (no deja pasar como LISTA)")
+man = {"900001": ("Folio informado por Contabilidad sin antecedente de ingreso en Tesorería; se pide revisar su recepción.", "Informar a Tesorería el estado del documento.")}
+sd = o.calcular(filas_cust, [fila_inc("900001", "SIN DETALLE INFORMADO")], [], [], {"900001"}, "Octubre 2026", man)[0]
+chk(o.estado_x(sd) == "LISTA", "SIN DETALLE con Fundamento y Solicitud escritos a mano: LISTA")
+asunto, cuerpo = o.informe([sd], "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
+chk("Fundamento: Folio informado por Contabilidad sin antecedente" in cuerpo and "Informar a Tesorería el estado del documento." in cuerpo,
+    "informe: el Fundamento escrito a mano de la SIN DETALLE va en 'Antecedentes del documento' y su Solicitud en el informe")
+sin_ar = dict(normal)
+sin_ar["fund"] = "."
+chk(o.estado_x(sin_ar) == "FALTA: presiona ARMAR FUNDAMENTOS", "un '.' en el Fundamento de una incidencia normal pide presionar ARMAR FUNDAMENTOS (no sale LISTA)")
+
 print("RESULTADO:", "TODO OK" if not fallas else "HAY FALLAS (%d)" % len(fallas))
 sys.exit(1 if fallas else 0)

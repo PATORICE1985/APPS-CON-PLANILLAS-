@@ -169,7 +169,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.5"' in fuente_bas, "el módulo es la v6.5 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5.1"' in fuente_bas, "el módulo es la v6.5.1 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
 _cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
 chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
@@ -177,6 +177,12 @@ chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIA
 chk(all(re.search(r"^Public Sub %s\(\)" % m_, fuente_bas, re.M) for m_ in ("ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias"))
     and "If ws.Name = H_INC And nCols < NC_INC_EXT Then nCols = NC_INC_EXT" in fuente_bas and "SendKeys" not in fuente_bas and ".Send" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas).replace("SendUserFile", ""),
     "módulo: las 4 macros de INCIDENCIAS PARA GARANTÍAS existen, el filtro de INCIDENCIAS cubre A:Z y ninguna macro ENVÍA el correo (solo deja el borrador)")
+# --- v6.5.1: la SIN DETALLE ya no manda a editar la columna R (protegida): la persona escribe V y W; un "." no cuenta como texto
+_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
+chk("completa la columna Incidencia" not in fuente_bas and "(R)" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas).split("Private Sub AplicarRevision")[1].split("End Sub")[0]
+    and "escribe tú el Fundamento (V) y la Solicitud (W)" in fuente_bas and "Private Const MIN_TEXTO_INC As Long = 15" in fuente_bas
+    and "Private Function TextoVacio(" in fuente_bas and "AplicarRevision inc, nI, clase, falta," in fuente_bas,
+    "módulo: las SIN DETALLE piden escribir V y W (no la columna R, que está protegida) y un '.' cuenta como vacío")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 

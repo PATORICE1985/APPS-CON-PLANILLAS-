@@ -2,7 +2,20 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
-## 0. Versión 6.5 (INCIDENCIAS: informe listo para enviar a Garantías, cada una argumentada)
+## 0. Versión 6.5.1 (corrección: la incidencia «SIN DETALLE» se completa en V y W, no en la columna R)
+
+Al probar el libro en Excel, la fila roja (la boleta «SIN DETALLE INFORMADO») decía **«completa la columna Incidencia (R)»**, pero la hoja INCIDENCIAS está protegida y las columnas A:U son de la macro («aquí no se escribe»), así que Excel respondía «la celda está en una hoja protegida». Era un error del mensaje y de la lógica, no de la protección (que se mantiene).
+
+| Qué cambia | Cómo queda |
+|---|---|
+| **SIN DETALLE (clase 5)** | Ya no manda a editar la columna R. Como no hay motivo escrito, **no se inventa uno**: la persona escribe el **Fundamento (V)** y la **Solicitud (W)** de esa boleta (columnas amarillas, editables). En cuanto ambas tienen texto, X pasa a **LISTA**. Mientras falte, X dice «FALTA: sin detalle; escribe tú el Fundamento (V) y la Solicitud (W)» (o solo la que falta) |
+| **ARMAR FUNDAMENTOS** | No toca lo que escribiste en una SIN DETALLE, ni siquiera con «Sí» a rearmar todo. Esas filas ya no cuentan como «ya armadas» en la pregunta de rearmar |
+| **Texto vacío** | Un Fundamento o Solicitud con menos de **15 letras** (por ejemplo un solo «.») cuenta como **vacío**: X no dice LISTA y ARMAR FUNDAMENTOS lo rellena sin preguntar. Así un punto no deja pasar una incidencia sin argumento |
+| **El correo** | El Fundamento que escribiste para la SIN DETALLE sale en la tabla, columna «Antecedentes del documento» («Fundamento: …»), y su Solicitud en el resumen y en el detalle. La sección se llama «Sin detalle informado» |
+
+Con los datos reales, el libro de referencia queda igual que antes (43 LISTAS + 1 FALTA: la SIN DETALLE, hasta que se escriban V y W); al escribirlas, el informe pasa a **44 documentos · $171.632.121** (simulación con un texto de prueba; los textos reales los escribe el usuario). Verificación: `verificar_xlsm.py` 122 comprobaciones OK · analizador 0 observaciones · `prueba_oraculo.py` con 9 pruebas nuevas de este caso. **No se ejecutó en Excel.**
+
+## 0a. Versión 6.5 (INCIDENCIAS: informe listo para enviar a Garantías, cada una argumentada)
 
 Origen: pedido de dejar la pestaña **INCIDENCIAS** lista para **enviar por correo a Garantías e informar las incidencias, cada una bien argumentada**, con aspecto de **informe pero simple de leer**. Aclaración posterior: lo que se manda ahora es el informe del **arqueo de octubre** (las incidencias detectadas en octubre); **noviembre se está arqueando** y no debe mezclarse.
 
@@ -10,7 +23,7 @@ Origen: pedido de dejar la pestaña **INCIDENCIAS** lista para **enviar por corr
 |---|---|
 | **Hoja INCIDENCIAS** | Nuevas columnas **V** Fundamento · **W** Solicitud a Garantías · **X** ¿Lista para enviar? (LISTA en verde / «FALTA: …» en rojo) · **Y** Enviada a Garantías (fecha) · **Z** Respuesta de Garantías. Arriba, en **G4**, el correo de Garantías (varios separados por `;`). Las columnas A:U no cambian: **CONSOLIDAR / CERRAR MES siguen actualizando las incidencias en su lugar** y V:Z se conservan |
 | **4 botones** | **ARMAR FUNDAMENTOS** (escribe V y W solo donde están vacíos; con «Sí» rearma todo) · **REVISAR** (llena X: qué falta) · **PREPARAR CORREO A GARANTÍAS** (deja el **borrador** en Outlook; **no envía**) · **MARCAR COMO ENVIADA** (anota la fecha en Y) |
-| **Fundamento (V)** | Solo con **hechos que el libro puede comprobar**: la GLOBAL informa el folio como vigente; no figura en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS; si existe otro folio en CUSTODIA con el mismo N° de documento y RUT (**posible refoliado**) o se descartó; el texto registrado en el arqueo. **No inventa** motivos: una incidencia «SIN DETALLE» queda en **FALTA** hasta que se complete la columna R |
+| **Fundamento (V)** | Solo con **hechos que el libro puede comprobar**: la GLOBAL informa el folio como vigente; no figura en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS; si existe otro folio en CUSTODIA con el mismo N° de documento y RUT (**posible refoliado**) o se descartó; el texto registrado en el arqueo. **No inventa** motivos: una incidencia «SIN DETALLE» queda en **FALTA** hasta que se escriban V y W (corregido en la v6.5.1; la v6.5 pedía la columna R, que está protegida) |
 | **Solicitud (W)** | Propuesta según el tipo de incidencia (no ingresó · endosada · hecha efectiva · mal clasificada · posible refoliado). **Es una propuesta: se puede editar a mano** y no se pisa al volver a armar (salvo que respondas «Sí» a rearmar todo) |
 | **El correo** | Con forma de **informe**: franja de título → **1. Resumen** (tabla: situación · documentos · monto · qué se solicita) → **2. Detalle por situación** (qué se verificó · qué se solicita · tabla folio/T/docto./emisor/deudor/F. término/monto/antecedentes) → **3. Respuesta** y firma. Adjunta un Excel con el fundamento completo de **cada** documento |
 | **Qué incluye cada informe** | Filas **VIGENTES**, **LISTA**, **visibles** (si filtras por Emisor, sale solo eso), **sin fecha de envío** y **de un solo arqueo** (columna S «Período detectado»). Si hay LISTAS de más de un arqueo, **pregunta de cuál** (por defecto el más antiguo: **octubre**) y deja las otras fuera. El asunto y el título dicen el arqueo de las incidencias, **no** el mes cargado hoy: «Informe de incidencias del arqueo de Octubre 2026 · 43 documentos · $169.699.561». La GLOBAL cargada (noviembre) se cita solo como verificación «al emitir este informe» |
@@ -19,7 +32,7 @@ Origen: pedido de dejar la pestaña **INCIDENCIAS** lista para **enviar por corr
 
 **El .xlsm de referencia viene con INCIDENCIAS ya armada** (Fundamento, Solicitud y «LISTA» de las 44 vigentes, calculados con la GLOBAL de octubre que ese libro trae cargada) mediante `herramientas/incidencias_garantias/prellenar_incidencias.py`: se puede probar PREPARAR CORREO sin pasos previos (solo falta escribir el correo en G4). Es el mismo cálculo de ARMAR FUNDAMENTOS + REVISAR.
 
-**Con los datos reales (oráculo en Python, sin Excel):** 44 incidencias vigentes → **43 LISTAS** y **1 con FALTA** (la «SIN DETALLE», que debes completar); 8 con posible refoliado. Secciones del informe: no ha ingresado a Tesorería (31 + 8 con posible refoliado) · endosada para devolución (2) · hecha efectiva (1) · mal clasificada en la GLOBAL (1); total de las 43: $169.699.561.
+**Con los datos reales (oráculo en Python, sin Excel):** 44 incidencias vigentes → **43 LISTAS** y **1 con FALTA** (la «SIN DETALLE», para la que escribes Fundamento y Solicitud); 8 con posible refoliado. Secciones del informe: no ha ingresado a Tesorería (31 + 8 con posible refoliado) · endosada para devolución (2) · hecha efectiva (1) · mal clasificada en la GLOBAL (1); total de las 43: $169.699.561.
 
 **Verificación (sin Excel):** `verificar_xlsm.py` con 8 comprobaciones nuevas (120 en total, todo OK); analizador del módulo en 0 observaciones; `herramientas/incidencias_garantias/prueba_oraculo.py` (11 pruebas con datos sintéticos: orden de períodos, clases, textos, elección del arqueo). **No se ejecutó en Excel ni en Outlook:** ver `PRUEBAS_V6.md`, A03.
 
