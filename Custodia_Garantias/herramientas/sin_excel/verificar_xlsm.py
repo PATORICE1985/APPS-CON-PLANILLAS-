@@ -1,4 +1,4 @@
-"""Verifica el .xlsm armado sin Excel (v6.4.1). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
+"""Verifica el .xlsm armado sin Excel (v6.5). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
 Con el JSON de la carga inicial también comprueba que las hojas CUSTODIA, PARA DEVOLUCIÓN y HISTORIAL BAJAS cuadran con la GLOBAL."""
 import html
 import io
@@ -64,13 +64,50 @@ chk(not mal, "todas las relaciones (.rels) apuntan a partes que existen %s" % (m
 print("2) Datos y botones")
 cambiadas = [n for n in zo.namelist() if n not in zx.namelist() or zo.read(n) != zx.read(n)]
 print("     partes modificadas:", cambiadas)
-for hoja, nom in (("sheet4", "INCIDENCIAS"), ("sheet6", "GLOBAL")):
-    chk("xl/worksheets/%s.xml" % hoja not in cambiadas, "%s idéntica byte a byte" % nom)
+chk("xl/worksheets/sheet6.xml" not in cambiadas, "GLOBAL idéntica byte a byte")
+# --- INCIDENCIAS v6.5: los datos A:U (filas 5 a 49) son idénticos a los del original; se agregan V:Z, el destinatario (G4), el color de X y 4 botones
+_cel = re.compile(r'<c r="([A-Z]+)(\d+)"[^>]*?(?:/>|>.*?</c>)', re.S)
+_so, _sn = zo.read("xl/worksheets/sheet4.xml").decode(), zx.read("xl/worksheets/sheet4.xml").decode()
+_co = dict(((c, int(r)), m.group(0)) for m in _cel.finditer(_so) for c, r in [(m.group(1), m.group(2))])
+_cn = dict(((c, int(r)), m.group(0)) for m in _cel.finditer(_sn) for c, r in [(m.group(1), m.group(2))] if c <= "U" and len(c) == 1)
+chk(all(_cn.get(k) == v for k, v in _co.items() if k[1] >= 5) and len([k for k in _cn if k[1] >= 5]) == len([k for k in _co if k[1] >= 5]),
+    "INCIDENCIAS: las %d celdas A:U (filas 5 a 49: encabezado y 44 incidencias) son idénticas al original" % len([k for k in _co if k[1] >= 5]))
+_nf = int(re.search(r'<dimension ref="A1:Z(\d+)"/>', _sn).group(1))
+_tx = lambda ref: (lambda m: html.unescape(m.group(1)) if m else None)(re.search(r'<c r="%s"[^>]*t="inlineStr"><is><t[^>]*>(.*?)</t></is></c>' % ref, _sn))  # noqa: E731
+chk([_tx("%s5" % c) for c in "VWXYZ"] == ["Fundamento (automático; se puede editar)", "Solicitud a Garantías (propuesta; se puede editar)", "¿Lista para enviar?",
+                                           "Enviada a Garantías (fecha)", "Respuesta de Garantías"], "INCIDENCIAS: encabezados V5:Z5 (Fundamento · Solicitud · ¿Lista? · Enviada · Respuesta)")
+_stx0 = zx.read("xl/styles.xml").decode()
+_xf0 = re.findall(r"<xf\b[^>]*?(?:/>|>.*?</xf>)", re.search(r"<cellXfs[^>]*>(.*?)</cellXfs>", _stx0, re.S).group(1), re.S)
+
+
+def _bloq(sx_txt, ref):                                   # True = celda bloqueada (protegida)
+    m_ = re.search(r'<c r="%s" s="(\d+)"' % ref, sx_txt)
+    return m_ is not None and 'locked="0"' not in _xf0[int(m_.group(1))]
+
+
+chk(all(re.search(r'<c r="%s%d" s="\d+"/>' % (c, r), _sn) for c in "VWXYZ" for r in range(6, _nf + 1)), "INCIDENCIAS: V:Z con formato en las %d filas de datos" % (_nf - 5))
+chk(all(not _bloq(_sn, "%s%d" % (c, r)) for c in "VWYZ" for r in range(6, _nf + 1)) and all(_bloq(_sn, "X%d" % r) for r in range(6, _nf + 1)),
+    "INCIDENCIAS: V, W, Y y Z se pueden escribir (hoja protegida); X (resultado de la revisión) queda bloqueada")
+chk(_tx("A4") is not None and _tx("A4").startswith("Enviar a") and not _bloq(_sn, "G4") and '<mergeCell ref="G4:K4"/>' in _sn and _bloq(_sn, "A4"),
+    "INCIDENCIAS: fila 4 = etiqueta «Enviar a» (A4:F4) y celda editable G4:K4 para el correo de Garantías")
+chk('<conditionalFormatting sqref="X6:X100000">' in _sn and 'operator="equal"><formula>"LISTA"</formula>' in _sn and 'LEFT($X6,5)="FALTA"' in _sn,
+    "INCIDENCIAS: X en verde si es LISTA y en rojo si comienza con FALTA")
+chk('<sheetProtection password="CF57" sheet="1"' in _sn and '<autoFilter ref="A5:Z%d"' % _nf in _sn, "INCIDENCIAS: sigue protegida con la misma clave y el filtro cubre A:Z")
+_wpx = []
+for mm in re.finditer(r'<col min="(\d+)" max="(\d+)" width="([\d.]+)"', _sn):
+    _wpx += [int(round(float(mm.group(3)) * 7))] * (int(mm.group(2)) - int(mm.group(1)) + 1)
+_cum = [sum(_wpx[:i]) for i in range(len(_wpx) + 1)]
+_bt = []
+for mm in re.finditer(r'macro="\[0\]!(\w+)"><anchor[^>]*><from><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff>.*?<to><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff>', _sn):
+    _bt.append((mm.group(1), _cum[int(mm.group(2))] + int(mm.group(3)) // 9525, _cum[int(mm.group(4))] + int(mm.group(5)) // 9525))
+chk([b_[0] for b_ in _bt] == ["IrInicio", "BuscarFolio", "ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias"]
+    and all(_bt[i][2] <= _bt[i + 1][1] for i in range(len(_bt) - 1)) and all(b_[2] > b_[1] for b_ in _bt),
+    "INCIDENCIAS: 6 botones en una sola fila, sin superponerse (%s)" % ", ".join("%s %d-%d px" % b_ for b_ in _bt))
 macros = []
 for n in zx.namelist():
     if re.match(r"xl/worksheets/sheet\d+\.xml", n):
         macros += re.findall(r'macro="\[0\]!([A-Za-z]+)"', zx.read(n).decode())
-NB = 38                                           # controles de formulario (INICIO ya no tiene: v6.1 usa formas con macro)
+NB = 42                                           # controles de formulario (INICIO ya no tiene: v6.1 usa formas con macro)
 chk(len(macros) == NB, f"{NB} botones de formulario con macro asignada en las demás hojas ({len(macros)} encontrados)")
 fuente = open(bas, "rb").read().decode("cp1252")
 faltan = sorted({m for m in macros if not re.search(r"^Public Sub %s\(\)" % m, fuente, re.M)})
@@ -129,7 +166,14 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.4.1"' in fuente_bas, "el módulo es la v6.4.1 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5"' in fuente_bas, "el módulo es la v6.5 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+# --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
+_cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
+chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
+    "módulo: columnas V..Z (22 a 26) y CELDA_PARA = G4, igual que la hoja INCIDENCIAS armada")
+chk(all(re.search(r"^Public Sub %s\(\)" % m_, fuente_bas, re.M) for m_ in ("ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias"))
+    and "If ws.Name = H_INC And nCols < NC_INC_EXT Then nCols = NC_INC_EXT" in fuente_bas and "SendKeys" not in fuente_bas and ".Send" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas).replace("SendUserFile", ""),
+    "módulo: las 4 macros de INCIDENCIAS PARA GARANTÍAS existen, el filtro de INCIDENCIAS cubre A:Z y ninguna macro ENVÍA el correo (solo deja el borrador)")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 
@@ -209,7 +253,7 @@ chk(wb.defined_names.get("FechaCorteGlobal") is not None, "nombre oculto FechaCo
 stx = zx.read("xl/styles.xml").decode()
 xfs = re.findall(r"<xf\b[^>]*?(?:/>|>.*?</xf>)", re.search(r"<cellXfs[^>]*>(.*?)</cellXfs>", stx, re.S).group(1), re.S)
 _, _est = di.construir_estilos(zo.read("xl/styles.xml").decode())
-chk(len(xfs) == 27 + len(set(_est.values())) and re.search(r'<cellXfs count="(\d+)"', stx).group(1) == str(len(xfs)), "estilos: %d cellXfs (21 originales + 6 de edición + %d de la portada); el conteo declarado coincide" % (len(xfs), len(set(_est.values()))))
+chk(len(xfs) == 30 + len(set(_est.values())) and re.search(r'<cellXfs count="(\d+)"', stx).group(1) == str(len(xfs)), "estilos: %d cellXfs (21 originales + 9 de edición + %d de la portada); el conteo declarado coincide" % (len(xfs), len(set(_est.values()))))
 def _cuenta(tag, hijo):
     blk = re.search(r"<%s[^>]*>(.*?)</%s>" % (tag, tag), stx, re.S).group(1)
     return re.search(r'<%s count="(\d+)"' % tag, stx).group(1) == str(len(re.findall(r"<%s[ >/]" % hijo, blk)))

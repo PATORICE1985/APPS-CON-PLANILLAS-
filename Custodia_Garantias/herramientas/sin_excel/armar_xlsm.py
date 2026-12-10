@@ -26,7 +26,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "6.4.1"
+VERSION = "6.5"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -167,7 +167,14 @@ XFS_NUEVOS = (
     '<xf numFmtId="49" fontId="12" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>'
     '<xf numFmtId="0" fontId="12" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1" indent="1"/></xf>'
     '<xf numFmtId="3" fontId="12" fillId="3" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" indent="1"/></xf>'
+    # v6.5 · INCIDENCIAS V:Z: 27 texto editable, ajustado y arriba (Fundamento, Solicitud, Respuesta) · 28 resultado de la revisión (bloqueado) · 29 fecha editable centrada
+    '<xf numFmtId="0" fontId="12" fillId="5" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyProtection="1"><alignment horizontal="left" vertical="top" wrapText="1"/><protection locked="0"/></xf>'
+    '<xf numFmtId="0" fontId="12" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
+    '<xf numFmtId="164" fontId="12" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyProtection="1"><alignment horizontal="center" vertical="top"/><protection locked="0"/></xf>'
 )
+# INCIDENCIAS v6.5: columnas V:Z (ancho en caracteres) y sus encabezados
+INC_COLS_EXT = [(22, "80.7109375"), (23, "50.7109375"), (24, "24.7109375"), (25, "14.7109375"), (26, "40.7109375")]
+INC_CAB_EXT = ["Fundamento (automático; se puede editar)", "Solicitud a Garantías (propuesta; se puede editar)", "¿Lista para enviar?", "Enviada a Garantías (fecha)", "Respuesta de Garantías"]
 CABECERA_HOJA = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
@@ -590,7 +597,7 @@ def main(orig, bas, modelo, salida, carga=None):
     # ---------- estilos nuevos (celdas editables con formato fecha / número / texto)
     m = re.search(r'<cellXfs count="(\d+)">', st)
     assert m.group(1) == "21"
-    st = st.replace(m.group(0), '<cellXfs count="27">', 1)
+    st = st.replace(m.group(0), '<cellXfs count="30">', 1)
     st = una_vez(st, "</cellXfs>", XFS_NUEVOS + "</cellXfs>", "xfs nuevos")
     assert '<dxfs count="7">' in st
     st = st.replace('<dxfs count="7">', '<dxfs count="15">', 1)
@@ -652,6 +659,44 @@ def main(orig, bas, modelo, salida, carga=None):
     w2 = [px(w) for w in ANCHOS_STD + [40.7109375, 16.7109375, 30.7109375]]
     agregar_botones("POR ARQUEAR", [Boton("IMPRIMIR LISTA", "ImprimirPorArquear", 452, 142, 2, 4, 36)], w2, 2052, 6, 4, 4, "41.25")
 
+    # ---------- INCIDENCIAS (v6.5): columnas V:Z para informar a Garantías, destinatario en G4, color de la revisión (X) y 4 botones
+    ru = ruta_hoja["INCIDENCIAS"]
+    inc = get(ru)
+    n_inc_filas = int(re.search(r'<dimension ref="A1:U(\d+)"/>', inc).group(1))
+    inc = una_vez(inc, '<dimension ref="A1:U%d"/>' % n_inc_filas, '<dimension ref="A1:Z%d"/>' % n_inc_filas, "inc dim")
+    inc = inc.replace('spans="1:21"', 'spans="1:26"')
+    inc = una_vez(inc, '<col min="21" max="21" width="11.7109375" style="3" customWidth="1"/></cols>',
+                  '<col min="21" max="21" width="11.7109375" style="3" customWidth="1"/>' + "".join(
+                      '<col min="%d" max="%d" width="%s" style="3" customWidth="1"/>' % (i, i, w) for i, w in INC_COLS_EXT) + "</cols>", "inc cols")
+    cab_ext = "".join(celda_txt("%s5" % c, 9, tx) for c, tx in zip("VWXYZ", INC_CAB_EXT))
+    inc = una_vez(inc, '</c></row><row r="6"', "</c>" + cab_ext + '</row><row r="6"', "inc cab") if '</c></row><row r="6"' in inc else inc
+    assert 'r="V5"' in inc, "no se pudo agregar la cabecera V5:Z5 de INCIDENCIAS"
+    # fila 4: destinatario (A4:F4 etiqueta, G4:K4 entrada)
+    fila4 = ('<row r="4" spans="1:26" ht="21" customHeight="1" x14ac:dyDescent="0.25">'
+             + celda_txt("A4", 15, "Enviar a (correo de Garantías; si son varios, sepáralos con ;):")
+             + "".join('<c r="%s4" s="15"/>' % c for c in "BCDEF")
+             + '<c r="G4" s="7"/>' + "".join('<c r="%s4" s="7"/>' % c for c in "HIJK") + "</row>")
+    inc = una_vez(inc, '<row r="5" ', fila4 + '<row r="5" ', "inc fila4")
+    # celdas vacías con estilo en V:Z de cada fila de datos
+    def ext_fila(m):
+        r = int(m.group(1))
+        if r < 6:
+            return m.group(0)
+        return m.group(0)[:-len("</row>")] + "".join('<c r="%s%d" s="%d"/>' % (c, r, s) for c, s in zip("VWXYZ", (27, 27, 28, 29, 27))) + "</row>"
+    inc = re.sub(r'<row r="(\d+)"[^>]*>(?:(?!</row>).)*</row>', ext_fila, inc, flags=re.S)
+    inc = una_vez(inc, '<autoFilter ref="A5:U%d"' % n_inc_filas, '<autoFilter ref="A5:Z%d"' % n_inc_filas, "inc filtro")
+    inc = una_vez(inc, '<conditionalFormatting sqref="U6:U100000">',
+                  '<mergeCells count="2"><mergeCell ref="A4:F4"/><mergeCell ref="G4:K4"/></mergeCells><conditionalFormatting sqref="U6:U100000">', "inc merge")
+    inc = una_vez(inc, '</conditionalFormatting><pageMargins',
+                  '</conditionalFormatting><conditionalFormatting sqref="X6:X100000">'
+                  '<cfRule type="cellIs" dxfId="12" priority="3" operator="equal"><formula>"LISTA"</formula></cfRule>'
+                  '<cfRule type="expression" dxfId="7" priority="4"><formula>LEFT($X6,5)="FALTA"</formula></cfRule></conditionalFormatting><pageMargins', "inc cf")
+    put(ru, inc)
+    w_inc = [px(w) for w in ANCHOS_STD + [48.7109375, 16.7109375, 16.7109375, 11.7109375] + [float(w) for _, w in INC_COLS_EXT]]
+    agregar_botones("INCIDENCIAS", [Boton("ARMAR FUNDAMENTOS", "ArmarFundamentos", 256, 165, 2, 4, 36), Boton("REVISAR", "RevisarIncidencias", 427, 95, 2, 4, 36),
+                                    Boton("PREPARAR CORREO A GARANTÍAS", "PrepararCorreoGarantias", 528, 235, 2, 4, 36),
+                                    Boton("MARCAR COMO ENVIADA", "MarcarEnviadaGarantias", 769, 175, 2, 4, 36)], w_inc, 4099, 5, 3, 3, "41.25")
+
     # ---------- textos compartidos
     m = re.search(r'<sst [^>]*count="(\d+)" uniqueCount="(\d+)"', ss)
     cnt, uniq = int(m.group(1)), int(m.group(2))
@@ -664,7 +709,7 @@ def main(orig, bas, modelo, salida, carga=None):
         (">Documentos que salieron de CUSTODIA (devueltos o hechos efectivos), con fecha y período de la baja.<",
          ">Documentos que salieron de CUSTODIA, con fecha, período, motivo y observación (quién retiró, N° de documento) de la baja.<", "hist A2"),
         (">Folios de la GLOBAL que no se encontraron en el arqueo. Cada mes vuelven a POR ARQUEAR marcados como INCIDENCIA PREVIA.<",
-         ">Aquí no se escribe: se llena sola en CONSOLIDAR ARQUEO (NO ENCONTRADO). Cada mes vuelven a POR ARQUEAR como INCIDENCIA PREVIA y quedan RESUELTA cuando la boleta llega (ingreso en la bitácora o ENCONTRADO).<", "incid A2"),
+         ">Aquí no se escribe: se llena sola en CONSOLIDAR ARQUEO (NO ENCONTRADO). Cada mes vuelven a POR ARQUEAR como INCIDENCIA PREVIA y quedan RESUELTA cuando la boleta llega (ingreso en la bitácora o ENCONTRADO).  PARA INFORMAR A GARANTÍAS usa las columnas V:Z y los botones: ARMAR FUNDAMENTOS → REVISAR → PREPARAR CORREO (escribe antes su correo en G4) → MARCAR COMO ENVIADA.<", "incid A2"),
         (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
          ">Boletas que están HOY en las cajas fuertes. Entran con CERRAR MES o CONSOLIDAR ARQUEO y salen al registrar un correo de devolución o cobro en REGISTRAR (pasan a PARA DEVOLUCIÓN o al HISTORIAL BAJAS). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",
@@ -834,6 +879,7 @@ def main(orig, bas, modelo, salida, carga=None):
     filtros = {}
     for lid, ref in re.findall(r'<definedName name="_xlnm\._FilterDatabase" localSheetId="(\d+)" hidden="1">(.*?)</definedName>', wbx):
         filtros[viejo_orden[int(lid)]] = ref.split("!")[1]
+    filtros["INCIDENCIAS"] = "$A$5:$Z$%d" % n_inc_filas
     filtros["CUSTODIA"] = "$A$5:$T$%d" % ultima_cust
     filtros["HISTORIAL BAJAS"] = "$A$5:$W$%d" % max(ultima_hist, 6)
     filtros["PARA DEVOLUCIÓN"] = "$A$5:$X$%d" % max(ultima_pdev, 6)
