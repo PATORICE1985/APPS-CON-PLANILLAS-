@@ -15,7 +15,7 @@ Option Explicit
 '   3) ConsolidarArqueo  : ENCONTRADO -> se agrega a CUSTODIA; NO ENCONTRADO -> queda en INCIDENCIAS.
 '   4) ProcesarBajas     : en BAJAS se elige el motivo de lo que la bitácora no explica y pasa a HISTORIAL BAJAS.
 '   5) CerrarMes         : aplica a CUSTODIA los ingresos, reingresos y prórrogas firmes de la bitácora, archiva sus filas y guarda el histórico mensual.
-'   +) ImprimirPorArquear: lista de arqueo físico lista para imprimir (Carta horizontal).
+'   +) ImprimirPorArquear: lista de arqueo físico lista para imprimir (Carta horizontal), SIEMPRE ordenada por folio.
 '
 ' Reglas de oro
 '   - La GLOBAL nunca se modifica: solo se usa para cruzar.
@@ -34,7 +34,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.3"
+Public Const VERSION_MACRO As String = "6.4"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -626,6 +626,7 @@ Public Sub ConsolidarArqueo()
     Proteger wsI
 
     etapa = "dejando pendientes en POR ARQUEAR"
+    OrdenarMatrizPorFolio rest, nRest, NC_ARQ
     Desproteger wsA
     Escribir wsA, rest, nRest, NC_ARQ
     Proteger wsA
@@ -903,13 +904,15 @@ End Function
 ' útiles para buscar el documento físico, encabezado y pie de página), muestra la VISTA PREVIA (desde ahí
 ' se imprime) y la elimina. No modifica POR ARQUEAR: ni columnas, ni anchos, ni filtros.
 ' Imprime solo las filas VISIBLES (respeta los filtros) que aún no tienen RESULTADO.
+' v6.4: la lista sale SIEMPRE ordenada por folio (de menor a mayor), como están las boletas en las cajas, sea cual sea el
+' orden o el filtro de la hoja; y sin Glosa, Ref., Moneda ni Monto en pesos (no sirven para ubicar la boleta).
 '==============================================================================
 Public Sub ImprimirPorArquear()
     Dim wsA As Worksheet, wsP As Worksheet, rv As Range, ar As Range
     Dim a As Variant, datos() As Variant, sel() As Long, cab As Variant, anchos As Variant
     Dim nTot As Long, n As Long, nMarc As Long, r As Long, i As Long, ri As Long, u As Long, j As Long
     Dim periodo As String, etapa As String, msgErr As String, numErr As Long, paginas As Long
-    Dim v As Variant, rutaPdf As String, alertas() As Long, nAl As Long
+    Dim v As Variant, rutaPdf As String, alertas() As Long, nAl As Long, clave() As String, ord() As Long
 
     On Error GoTo Fallo
     etapa = "leyendo POR ARQUEAR"
@@ -955,25 +958,34 @@ Public Sub ImprimirPorArquear()
                "¿Continuar?", vbQuestion + vbYesNo + vbDefaultButton2, "Imprimir lista de arqueo") = vbNo Then Exit Sub
     End If
 
-    ' --- Datos de la lista: solo las columnas útiles para buscar el documento
-    etapa = "preparando los datos"
-    ReDim datos(1 To n, 1 To 10): ReDim alertas(1 To n)
+    ' --- Orden: por folio, de menor a mayor (los folios no numéricos, si los hubiera, van al final)
+    etapa = "ordenando por folio"
+    ReDim clave(1 To n): ReDim ord(1 To n)
     For i = 1 To n
-        ri = sel(i)
+        clave(i) = ClaveOrdenFolio(a(sel(i), C_FOLIO))
+        ord(i) = i
+    Next i
+    OrdenarIndices clave, ord, n
+    Erase clave
+
+    ' --- Datos de la lista: solo las columnas útiles para buscar el documento (sin Glosa, Ref., Moneda ni Monto en pesos)
+    etapa = "preparando los datos"
+    ReDim datos(1 To n, 1 To 9): ReDim alertas(1 To n)
+    For i = 1 To n
+        ri = sel(ord(i))
         datos(i, 1) = a(ri, C_FOLIO)
         datos(i, 2) = a(ri, C_DOCTO)
         datos(i, 3) = a(ri, 4)                       ' Emisor
         datos(i, 4) = a(ri, 7)                       ' Deudor Garantía
         datos(i, 5) = a(ri, C_FTERM)
         datos(i, 6) = a(ri, C_ES)
-        datos(i, 7) = a(ri, C_MONTO)
         If Txt(a(ri, C_ARQ_ALERTA)) <> "" Then
-            datos(i, 8) = a(ri, C_ARQ_ALERTA)
+            datos(i, 7) = a(ri, C_ARQ_ALERTA)
             nAl = nAl + 1: alertas(nAl) = i
         End If
-        If Txt(a(ri, C_ARQ_OBS)) <> "" Then datos(i, 10) = a(ri, C_ARQ_OBS)
+        If Txt(a(ri, C_ARQ_OBS)) <> "" Then datos(i, 9) = a(ri, C_ARQ_OBS)
     Next i
-    Erase sel
+    Erase sel, ord
     a = Empty
 
     ' --- Hoja temporal con el formato de impresión
@@ -982,18 +994,18 @@ Public Sub ImprimirPorArquear()
     BorrarHojaImpresion
     Set wsP = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     wsP.Name = HOJA_IMPRESION
-    cab = Array("Folio", "Docto.", "Emisor", "Deudor garantía", "F. término", "Es", "Monto en pesos", "Alerta", "Resultado" & vbLf & "E / NE", "Observación")
-    anchos = Array(9, 12, 19, 25, 10.5, 4, 14, 30, 10, 17)
-    For j = 0 To 9
+    cab = Array("Folio", "Docto.", "Emisor", "Deudor garantía", "F. término", "Es", "Alerta", "Resultado" & vbLf & "E / NE", "Observación")
+    anchos = Array(10, 12, 21, 29, 11, 4, 31, 11, 21)
+    For j = 0 To 8
         wsP.Cells(1, j + 1).Value2 = cab(j)
         wsP.Columns(j + 1).ColumnWidth = anchos(j)
     Next j
-    EscribirBloques wsP, 2, datos, n, 10
+    EscribirBloques wsP, 2, datos, n, 9
     Erase datos
-    wsP.Range("I2:I" & n + 1).Value2 = vbLf          ' fuerza altura de 2 líneas: espacio para anotar a mano
+    wsP.Range("H2:H" & n + 1).Value2 = vbLf          ' fuerza altura de 2 líneas: espacio para anotar a mano (Resultado)
 
     etapa = "dando formato a la lista"
-    With wsP.Range("A1:J" & n + 1)
+    With wsP.Range("A1:I" & n + 1)
         .Font.Name = "Calibri"
         .Font.Size = 9
         .VerticalAlignment = xlCenter
@@ -1002,7 +1014,7 @@ Public Sub ImprimirPorArquear()
         .Borders.Weight = xlThin
         .Borders.Color = RGB(128, 128, 128)
     End With
-    With wsP.Range("A1:J1")
+    With wsP.Range("A1:I1")
         .Font.Bold = True
         .Font.Color = RGB(255, 255, 255)
         .Interior.Color = RGB(31, 56, 100)
@@ -1012,16 +1024,14 @@ Public Sub ImprimirPorArquear()
     wsP.Range("A2:A" & n + 1).Font.Bold = True
     wsP.Range("A2:B" & n + 1).HorizontalAlignment = xlCenter
     wsP.Range("E2:F" & n + 1).HorizontalAlignment = xlCenter
-    wsP.Range("G2:G" & n + 1).HorizontalAlignment = xlRight
     wsP.Range("E2:E" & n + 1).NumberFormat = "dd-mm-yyyy"
-    wsP.Range("G2:G" & n + 1).NumberFormat = "#,##0"
-    wsP.Range("H2:H" & n + 1).Font.Size = 8
+    wsP.Range("G2:G" & n + 1).Font.Size = 8          ' Alerta
     ' Bandas y alertas con formato directo (un formato condicional con fórmula depende del idioma de Excel)
     For i = 1 To n
-        If i Mod 2 = 0 Then wsP.Range(wsP.Cells(i + 1, 1), wsP.Cells(i + 1, 7)).Interior.Color = RGB(242, 242, 242)
+        If i Mod 2 = 0 Then wsP.Range(wsP.Cells(i + 1, 1), wsP.Cells(i + 1, 6)).Interior.Color = RGB(242, 242, 242)
     Next i
     For i = 1 To nAl
-        With wsP.Cells(alertas(i) + 1, 8)
+        With wsP.Cells(alertas(i) + 1, 7)
             .Font.Bold = True
             .Font.Color = RGB(156, 0, 6)
             .Interior.Color = RGB(255, 242, 204)
@@ -1049,7 +1059,7 @@ Public Sub ImprimirPorArquear()
         .FooterMargin = Application.InchesToPoints(0.3)
         .CenterHorizontally = True
         .LeftHeader = "&""Calibri,Bold""&13LISTA DE ARQUEO FÍSICO — POR ARQUEAR"
-        .CenterHeader = "&9" & EscHF("Período: " & periodo & " · Corte " & Format(FechaCorte(), "dd-mm-yyyy") & " · Pendientes: " & FmtMiles(n) & " documentos")
+        .CenterHeader = "&9" & EscHF("Período: " & periodo & " · Corte " & Format(FechaCorte(), "dd-mm-yyyy") & " · Pendientes: " & FmtMiles(n) & " documentos · Orden: por folio")
         .RightHeader = "&9Impreso: " & Format(Now, "dd-mm-yyyy hh:nn")
         .LeftFooter = "&9Arqueado por: ______________________   Fecha: ____/____/______"
         .CenterFooter = "&8Tesorería SERVIU Metropolitano"
@@ -3139,6 +3149,60 @@ Private Sub OrdenarPdev(ByRef a() As Variant, ByVal n As Long)
     Next i
 End Sub
 
+' Clave de orden por folio: primero los numéricos, de menor a mayor; luego los alfanuméricos, por texto; al final los sin folio
+Private Function ClaveOrdenFolio(ByVal v As Variant) As String
+    Dim k As String
+    k = KeyFolio(v)
+    If k = "" Then
+        ClaveOrdenFolio = "2"
+    ElseIf EsFolioNumerico(k) And Len(k) <= 18 Then
+        ClaveOrdenFolio = "0" & Right$(String$(18, "0") & k, 18)
+    Else
+        ClaveOrdenFolio = "1" & k
+    End If
+End Function
+
+' Ordena idx(1..n) según clave(idx(i)), de menor a mayor (Shell sort: rápido aun con miles de filas)
+Private Sub OrdenarIndices(ByRef clave() As String, ByRef idx() As Long, ByVal n As Long)
+    Dim gap As Long, i As Long, j As Long, tmp As Long
+    If n < 2 Then Exit Sub
+    gap = 1
+    Do While gap < n \ 3
+        gap = gap * 3 + 1
+    Loop
+    Do While gap >= 1
+        For i = gap + 1 To n
+            tmp = idx(i)
+            j = i
+            Do While j > gap
+                If clave(idx(j - gap)) <= clave(tmp) Then Exit Do
+                idx(j) = idx(j - gap)
+                j = j - gap
+            Loop
+            idx(j) = tmp
+        Next i
+        gap = gap \ 3
+    Loop
+End Sub
+
+' Ordena las filas 1..n de una matriz por el folio (columna C_FOLIO); nc = columnas de la matriz
+Private Sub OrdenarMatrizPorFolio(ByRef m() As Variant, ByVal n As Long, ByVal nc As Long)
+    Dim clave() As String, idx() As Long, b() As Variant, i As Long, j As Long
+    If n < 2 Then Exit Sub
+    ReDim clave(1 To n): ReDim idx(1 To n): ReDim b(1 To n, 1 To nc)
+    For i = 1 To n
+        clave(i) = ClaveOrdenFolio(m(i, C_FOLIO))
+        idx(i) = i
+    Next i
+    OrdenarIndices clave, idx, n
+    For i = 1 To n
+        For j = 1 To nc: b(i, j) = m(idx(i), j): Next j
+    Next i
+    For i = 1 To n
+        For j = 1 To nc: m(i, j) = b(i, j): Next j
+    Next i
+End Sub
+
 '==============================================================================
 ' ENTREGAR (viene un cliente): trabaja sobre la hoja PARA DEVOLUCIÓN
 '   Una caja de búsqueda (B5): RUT, folio o N° de documento. La lista trae TODO lo que está PARA DEVOLUCIÓN de ese RUT, ya marcado «SÍ».
@@ -4045,6 +4109,7 @@ Private Sub CruzarPorArquear(ByRef nArq As Long, ByRef nPrev As Long, ByRef nRef
     Next r
     g = Empty
 
+    OrdenarMatrizPorFolio arq, nArq, NC_ARQ          ' v6.4: POR ARQUEAR siempre por folio (como están las boletas en las cajas)
     Desproteger wsA
     Escribir wsA, arq, nArq, NC_ARQ
     Proteger wsA

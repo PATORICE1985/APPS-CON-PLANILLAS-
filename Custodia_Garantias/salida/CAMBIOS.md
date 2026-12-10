@@ -2,7 +2,24 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
-## 0. Versión 6.3 (velocidad: sacar una boleta en segundos y apertura medida)
+## 0. Versión 6.4 (arqueo de noviembre: lista por folio y más limpia)
+
+Origen: los chicos buscan las boletas en las cajas **ordenadas por folio** y la lista impresa traía datos que sobran. Pedido: la base que se imprime para el arqueo debe estar **siempre ordenada por folio** y sin Glosa, Ref., Moneda ni Monto en pesos, «cuadrada para imprimir».
+
+| Qué | Cómo queda |
+|---|---|
+| **Orden** | **IMPRIMIR LISTA** sale **siempre por folio, de menor a mayor**, sin importar el orden ni el filtro que tenga la hoja en ese momento. Los folios no numéricos (si algún día hubiera) van al final |
+| **Columnas** | 9: **Folio · Docto. · Emisor · Deudor garantía · F. término · Es · Alerta · Resultado (E / NE) · Observación**. Ya no lleva **Monto en pesos** (Glosa, Ref. y Moneda nunca se imprimían en este botón). Anchos recalculados: la tabla ocupa todo el ancho de la Carta horizontal, con espacio para anotar a mano. El encabezado dice «Orden: por folio» |
+| **Hoja POR ARQUEAR** | También queda **ordenada por folio** cada vez que se regenera (CARGAR GLOBAL, CONSOLIDAR ARQUEO, PROCESAR BAJAS): lo que anotan en la lista impresa se digita en el mismo orden |
+| **Lo que NO cambia** | Las columnas A:Q de POR ARQUEAR siguen completas: CONSOLIDAR copia Glosa, Ref., Moneda y Monto en pesos a CUSTODIA, y las cifras de INICIO e INFORMES las usan. Solo cambia lo que **se imprime** |
+
+**Incidencias vigentes en el arqueo (aclaración, sin cambio de lógica):** cada mes las incidencias vigentes que la GLOBAL vuelve a informar regresan a POR ARQUEAR con la alerta **«INCIDENCIA PREVIA (…)»**. Al **CONSOLIDAR**: **ENCONTRADO** → la boleta entra a CUSTODIA y su incidencia queda **RESUELTA**; **NO ENCONTRADO** → **se actualiza la misma incidencia** (Último período revisado = el mes del arqueo, sigue VIGENTE y la observación se suma al detalle): **no se crea otra fila**; **sin marcar** → sigue en POR ARQUEAR y su incidencia queda como estaba. Solo se crea una incidencia nueva si el folio no estaba antes en INCIDENCIAS. Con la GLOBAL de noviembre y la carga inicial, **las 44 incidencias vuelven a aparecer** (44 de 44) junto a 509 folios nuevos: 553 por arquear.
+
+**Verificación (sin Excel):** `verificar_xlsm.py` con 5 comprobaciones nuevas (112 en total, todo OK) y analizador del módulo en 0 observaciones; la maqueta `maqueta_impresion.py` reproduce el orden de la macro (Shell sort) con las 553 filas reales de noviembre —de 20.762 a 824.709— y genera la hoja (28 páginas Carta horizontal). **Pendiente:** probarlo en Excel real (`PRUEBAS_V6.md`, A02).
+
+**Cómo aplicarlo en un libro que ya está en uso** (por ejemplo el de noviembre, con la GLOBAL cargada y marcas hechas) **sin perder nada:** ver `MANUAL.md` §7. No reemplaces tu archivo de trabajo por el `.xlsm` nuevo: ese parte de la carga de octubre.
+
+## 0a. Versión 6.3 (velocidad: sacar una boleta en segundos y apertura medida)
 
 Origen: en Excel real el libro «se demora en extremo en abrir» y **sacar un documento en garantía es extremo lento**. Se pidió el máximo de velocidad aunque se pierda algo de gráfica (sin que quede feo).
 
@@ -17,7 +34,7 @@ Origen: en Excel real el libro «se demora en extremo en abrir» y **sacar un do
 
 **Apertura:** lo que tarda en abrir es leer **≈ 700.000 celdas con datos reales** (CUSTODIA 358.000 y GLOBAL 344.000, ≈ 28 MB de XML; ya eran así en la planilla original): no hay relleno que quitar. Las palancas que quedan están **fuera del código**: guardar una vez desde Excel como **Libro binario de Excel (.xlsb)**, que conserva las macros y suele abrir bastante más rápido y pesar menos (probar primero en una copia); no abrirlo desde OneDrive/SharePoint con Autoguardado ni desde un correo (Vista protegida); y la opción estructural de no guardar la GLOBAL completa dentro del libro, que **requiere tu decisión**.
 
-## 0a. Versión 6.2 (el libro abre sin «Registros reparados» y con menos trabajo al abrir)
+## 0b. Versión 6.2 (el libro abre sin «Registros reparados» y con menos trabajo al abrir)
 
 Origen: al abrir la v6.1 en Excel real salía **«[Reparado]»** con el aviso *«Registros reparados: Celdas con validación de datos de /xl/worksheets/sheet8.xml»* y el libro se ponía **extremadamente lento** al lanzarlo.
 
@@ -29,7 +46,7 @@ Origen: al abrir la v6.1 en Excel real salía **«[Reparado]»** con el aviso *�
 
 **Qué no se puede asegurar desde aquí:** la velocidad real de Excel no se puede medir sin Excel. Lo cierto es la causa del aviso de reparación. Lo demás son descargas de trabajo razonables. Hay un peso de base que **no cambió respecto de la planilla original**: las hojas **CUSTODIA** (≈ 20.000 filas) y **GLOBAL** (≈ 20.000 filas) son ≈ 28 MB de XML (≈ 700.000 celdas) y, abierto desde correo o descarga, Excel además lo revisa en *Vista protegida* (hay que pulsar *Habilitar edición*). Si después de esta versión sigue lento, la palanca que queda es estructural (por ejemplo, no guardar la GLOBAL completa dentro del libro) y **requiere tu decisión**.
 
-## 0b. Versión 6.1 (portada INICIO rediseñada · REGISTRAR mueve la boleta en el acto)
+## 0c. Versión 6.1 (portada INICIO rediseñada · REGISTRAR mueve la boleta en el acto)
 
 Origen: revisión en Excel real de la v6.0 («funciona hasta ahora»): se pidió quitar «¿viene un cliente a retirar?» de INICIO, **cambiarle la cara** (se veía antigua), que las tarjetas **incluyan PARA DEVOLUCIÓN** (sin esa cifra la cuenta parecía descuadrada), **separar mejor lo del arqueo y lo del día a día** y que los **botones se lean**.
 
@@ -45,7 +62,7 @@ Origen: revisión en Excel real de la v6.0 («funciona hasta ahora»): se pidió
 
 Cambios técnicos: nuevo `herramientas/sin_excel/inicio_diseno.py` (única fuente de la portada: estilos, hoja, formas y direcciones de celda); `armar_xlsm.py` arma INICIO desde cero y retira su VML y sus 9 `ctrlProp`; `verificar_xlsm.py` comprueba que las constantes `K_*` del VBA coincidan con las celdas de la portada y que las 5 tarjetas sumen la GLOBAL; `modCustodia.bas` 6.1 (tarjetas PARA DEVOLUCIÓN y SALIDAS, colores nuevos, `RegistrarLote` con respaldo y aplicación inmediata). **Pendiente de prueba en Excel:** que las formas ejecuten su macro (ver `PRUEBAS_V6.md`, A0); si alguna no lo hiciera, se cambia a control de formulario.
 
-## 0c. Versión 6.0 (una planilla simple y cuadrada: CUSTODIA · PARA DEVOLUCIÓN · HISTORIAL)
+## 0d. Versión 6.0 (una planilla simple y cuadrada: CUSTODIA · PARA DEVOLUCIÓN · HISTORIAL)
 
 Origen: el pedido de dejar la estructura **lo más simple posible** para revisar, devolver, entregar las boletas y emitir informes, con todo cuadrado y botones coherentes; más la información de Garantías (correos, N° de devolución, archivadores por RUT) y el folio 802265, endosado para devolución.
 
@@ -67,7 +84,7 @@ Cambios técnicos: `modCustodia.bas` v6.0 (≈4.700 líneas): `AnalizarBitacora`
 
 > **Estado honesto:** armado y verificado **sin Excel**: análisis estático del VBA (0 observaciones), verificación estructural del archivo, conciliación **folio por folio** de la carga inicial (CUSTODIA + PARA DEVOLUCIÓN + HISTORIAL = CUSTODIA original; + incidencias = GLOBAL), apertura y vista previa en LibreOffice. Las macros **no se han ejecutado en Excel real**: prueba en una **copia** con `PRUEBAS_V6.md`. Lo registrado en una copia v5.x **no se traspasa** (cambió la estructura).
 
-## 0d. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
+## 0e. Versión 5.0 (día a día rediseñado: REGISTRAR y ENTREGAR)
 
 Origen: error de VENTANILLA (`Select` de Range) y el pedido de «un cambio radical» para ingresar y devolver de forma más simple (aprobado con la maqueta `MAQUETA_flujo_diario_v5.pdf`).
 
@@ -87,7 +104,7 @@ Cambios técnicos: `modCustodia.bas` v5.0; `AnalizarBitacora` admite *filas de p
 
 > **Estado:** armado y verificado **sin Excel**. Las macros nuevas no se han ejecutado en Excel real: prueba con `PRUEBAS_V5.md`. Lo que ya habías anotado en una copia v4.x **no se traspasa** (la bitácora cambió de posición): vuelve a registrarlo.
 
-## 0e. Versión 4.1 (impresión corregida y planilla más guiada) + flujograma
+## 0f. Versión 4.1 (impresión corregida y planilla más guiada) + flujograma
 
 Origen: el pantallazo de error de IMPRIMIR LISTA («dando formato a la lista · (5) Invalid procedure call») y el pedido de un flujograma completo y de una planilla más intuitiva al llenar las hojas.
 
@@ -102,7 +119,7 @@ Origen: el pantallazo de error de IMPRIMIR LISTA («dando formato a la lista · 
 
 > **Estado:** armado y verificado **sin Excel**; el error de impresión se corrigió por análisis del mensaje (no se pudo reproducir aquí).
 
-## 0f. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
+## 0g. Versión 4.0 (formulario, ventanilla por RUT y pegado de correos)
 
 Origen: las pruebas del usuario sobre la v3.0 («no me trae los datos», «que se diferencie lo que voy a ingresar», «por RUT pueden venir muchas boletas»). Lo aprobado sobre la maqueta: bitácora de solo lectura, ventanilla solo con devoluciones registradas y pegado de tablas incluido.
 
@@ -120,7 +137,7 @@ Cambios técnicos: `modCustodia.bas` v4.0 (≈3.700 líneas), constantes `MOV_IN
 
 > **Estado:** armado y verificado **sin Excel**. **No ejecutado en Excel real**: protocolo en `PRUEBAS_V4.md`.
 
-## 0g. Versión 3.0 (día a día y arqueo como un solo ciclo)
+## 0h. Versión 3.0 (día a día y arqueo como un solo ciclo)
 
 Origen: la reunión con Adasme y los correos reales de Garantías (ver `PRUEBAS_V4.md` y el análisis de la conversación). Los movimientos del día **ya no tocan CUSTODIA**: viven en una bitácora que el arqueo usa para explicar las diferencias, y se aplican al **CERRAR MES**.
 
@@ -142,7 +159,7 @@ Cambios técnicos: `modCustodia.bas` v3.0 (≈2.900 líneas; se reemplazó el bl
 
 > **Estado:** armado y verificado **sin Excel**. **No compilado ni ejecutado en Excel real**: las pruebas están en `PRUEBAS_V4.md`.
 
-## 0h. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
+## 0i. Versión 2.2 (rediseño de movimientos y vencimientos — reemplazada por la 3.0 en lo de movimientos)
 
 Cambios pedidos tras probar la v2.1: trabajar sobre la misma base CUSTODIA, con control visible y justificación, y sin avisos de vencidas.
 

@@ -1,4 +1,4 @@
-# Manual — Control de Custodia de Garantías (versión 6.1)
+# Manual — Control de Custodia de Garantías (versión 6.4)
 
 > **La idea en una línea:** cada boleta está en **un solo lugar**: `EN CUSTODIA` (cajas fuertes) · `PARA DEVOLUCIÓN` (fuera de custodia, en archivadores ordenados por RUT del deudor, esperando al cliente) · `HISTORIAL BAJAS` (ya salió: retirada, cobrada, etc.).
 > Todo se opera con botones desde **INICIO**. Las hojas están protegidas (clave `tesoreria`) y no tienen fórmulas: todo lo hacen las macros.
@@ -67,7 +67,8 @@
 ## 3. Fin de mes — zona «ARQUEO Y CIERRE DE MES» de INICIO (en orden)
 
 1. **CARGAR GLOBAL DEL MES:** elige el Excel de Contabilidad e indica el período. La GLOBAL nunca se modifica. Se cruza por folio contra CUSTODIA, PARA DEVOLUCIÓN y la bitácora; en **POR ARQUEAR** y **BAJAS** queda solo lo que ninguna explica.
-2. **ARQUEAR:** en POR ARQUEAR (IMPRIMIR LISTA para llevarla a las cajas) marca RESULTADO: ENCONTRADO / NO ENCONTRADO.
+2. **ARQUEAR:** en POR ARQUEAR presiona **IMPRIMIR LISTA** y llévala a las cajas: sale **ordenada por folio** (como están las boletas) con Folio, Docto., Emisor, Deudor, F. término, Es, Alerta y espacio para anotar **E / NE** y la observación. Luego marca en la hoja la columna RESULTADO: ENCONTRADO / NO ENCONTRADO (la hoja también queda ordenada por folio).
+   - **Las incidencias vigentes** (por ejemplo las 44 de octubre) **vuelven cada mes** a esta lista con la alerta «INCIDENCIA PREVIA»: se marcan igual que las demás. **ENCONTRADO** → entra a CUSTODIA y su incidencia queda RESUELTA. **NO ENCONTRADO** → **se actualiza la misma incidencia** (nuevo período revisado y tu observación se suma al detalle): **no se duplica**. Si la dejas sin marcar, sigue pendiente y su incidencia no se revisa este mes.
 3. **CONSOLIDAR ARQUEO:** los ENCONTRADOS pasan a CUSTODIA; los NO ENCONTRADOS quedan en INCIDENCIAS.
 4. **REVISAR BAJAS:** lo que está en CUSTODIA, Contabilidad ya no informa y no hay correo que lo explique: elige el motivo y **PROCESAR BAJAS**.
 5. **CERRAR MES:** entran a CUSTODIA los ingresos, reingresos desde historial y las prórrogas nuevas ya firmes; las incidencias que llegaron quedan RESUELTAS; las filas aplicadas se archivan en la bitácora y **se guarda la foto mensual de las cifras** (INFORMES).
@@ -92,3 +93,13 @@ El libro parte de octubre 2026 y de la planilla de Garantías ya cruzada: **CUST
 
 ## 6. Si algo falla
 Los mensajes de error indican el **paso** en que falló, el detalle y la ruta del respaldo. En Excel, envía el pantallazo. Las pruebas están en `PRUEBAS_V6.md`.
+
+## 7. Actualizar solo las macros en un libro que ya está en uso (sin perder datos)
+Úsalo cuando ya cargaste la GLOBAL del mes o hiciste marcas y quieres incorporar una versión nueva del código **sin** cambiar de archivo. Los datos están en las hojas; las macros viven aparte, en el módulo `modCustodia`.
+1. Cierra Excel y **haz una copia del libro de trabajo** (queda como respaldo).
+2. Abre el libro (*Habilitar edición* y *Habilitar contenido*) y presiona `Alt + F11`.
+3. En el panel izquierdo (*Proyecto*), **clic derecho sobre `modCustodia` → Quitar modCustodia…** → cuando pregunte «¿Desea exportar modCustodia antes de quitarlo?» responde **No**.
+4. Menú **Archivo → Importar archivo…** → elige `src\modCustodia.bas` (la versión nueva). Debe aparecer `modCustodia` otra vez en *Módulos*.
+5. Menú **Depurar → Compilar VBAProject**: no debe mostrar ningún error (si lo muestra, mándame el pantallazo y vuelve a la copia).
+6. Cierra el editor y **guarda** el libro como `.xlsm`. Los botones, las hojas, las marcas y la GLOBAL cargada quedan como estaban; los mensajes de las macros mostrarán la versión nueva en el título.
+Vale para libros v6.1 o posteriores. No reemplaces el archivo de trabajo por el `.xlsm` entregado si ya cargaste datos del mes: ese parte desde la carga de octubre.

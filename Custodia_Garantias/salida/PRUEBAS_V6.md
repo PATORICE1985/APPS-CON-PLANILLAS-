@@ -8,6 +8,16 @@
 3. Debe abrir en **INICIO** (portada nueva) con la versión **6.1** al pie. Las hojas están protegidas (clave `tesoreria`).
 4. Cuenta de partida (octubre 2026): **CUSTODIA 19.897 · PARA DEVOLUCIÓN 231 · HISTORIAL BAJAS 86 · incidencias 44 · GLOBAL 20.258**.
 
+## A02. Arqueo: lista por folio — prueba nueva de la v6.4
+
+| N° | Haz esto | Debe pasar |
+|---|---|---|
+| A02.1 | En **POR ARQUEAR** presiona **IMPRIMIR LISTA** | La vista previa muestra **9 columnas**: Folio · Docto. · Emisor · Deudor garantía · F. término · Es · Alerta · Resultado E/NE · Observación. **No** aparecen Monto en pesos, Glosa, Ref. ni Moneda. La tabla ocupa todo el ancho de la hoja (Carta horizontal) y el encabezado dice «Orden: por folio» |
+| A02.2 | Recorre la lista de arriba abajo (y entre páginas) | Los folios van **de menor a mayor**, sin saltos de orden. Con la GLOBAL de noviembre cargada sobre la carga de octubre, la lista parte en **20762** y termina en **824709** (553 documentos, unas 28 páginas) |
+| A02.3 | Filtra POR ARQUEAR por un Emisor o por Alerta y vuelve a imprimir | Imprime solo lo visible, **igualmente por folio** |
+| A02.4 | En una **copia**, marca dos «INCIDENCIA PREVIA»: una **ENCONTRADO** y otra **NO ENCONTRADO** con una observación; presiona **3 · CONSOLIDAR ARQUEO** | El mensaje final dice «Incidencias nuevas: 0» y «Incidencias anteriores resueltas: 1». En INCIDENCIAS: la ENCONTRADO queda **RESUELTA** (y su boleta está en CUSTODIA); la NO ENCONTRADO sigue **VIGENTE** con «Último período revisado» = Noviembre 2026 y tu observación agregada al detalle. **El total de filas de INCIDENCIAS no sube** |
+| A02.5 | Revisa POR ARQUEAR después de consolidar | Lo que quedó pendiente sigue ordenado por folio |
+
 ## A01. Velocidad — prueba nueva de la v6.3
 
 | N° | Haz esto | Debe pasar |

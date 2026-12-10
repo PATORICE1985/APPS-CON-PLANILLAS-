@@ -1,4 +1,4 @@
-"""Maqueta de la hoja de impresión de POR ARQUEAR (datos reales de noviembre, solo para vista previa).
+"""Maqueta de la hoja de impresión de POR ARQUEAR (datos reales de noviembre, solo para vista previa; v6.4: ordenada por folio y sin Monto en pesos).
 Uso: python3 -I maqueta_impresion.py planilla.xlsx noviembre.xlsx salida.xlsx [papel: carta|oficio]
 """
 import datetime as dt
@@ -55,23 +55,56 @@ for r in N:
     filas.append((r, alerta))
 print("POR ARQUEAR (simulado):", len(filas), "filas")
 
-# muestra para la maqueta: 30 filas en el orden en que vienen + algunas con alerta para verlas
-muestra = filas[:26] + [x for x in filas if x[1]][:6]
-vistos, mm = set(), []
-for r, a in muestra:
-    if kf(r[11]) not in vistos:
-        vistos.add(kf(r[11]))
-        mm.append((r, a))
-muestra = mm
+
+
+def clave_orden(v):
+    """Réplica de ClaveOrdenFolio() de modCustodia.bas: numéricos primero (menor a mayor), luego texto, al final sin folio."""
+    k = kf(v)
+    if not k:
+        return "2"
+    if k.isdigit() and len(k) <= 18:
+        return "0" + k.rjust(18, "0")
+    return "1" + k
+
+
+def shell(clave):
+    """Réplica de OrdenarIndices() (Shell sort con pasos 1, 4, 13, 40...) sobre una lista de claves; devuelve los índices ordenados."""
+    n = len(clave)
+    idx = list(range(n))
+    gap = 1
+    while gap < n // 3:
+        gap = gap * 3 + 1
+    while gap >= 1:
+        for i in range(gap, n):
+            tmp = idx[i]
+            j = i
+            while j >= gap and not (clave[idx[j - gap]] <= clave[tmp]):
+                idx[j] = idx[j - gap]
+                j -= gap
+            idx[j] = tmp
+        gap //= 3
+    return idx
+
+
+orden = shell([clave_orden(r[11]) for r, _ in filas])
+assert orden == sorted(range(len(filas)), key=lambda i: clave_orden(filas[i][0][11])), "el orden de la macro no coincide"
+filas = [filas[i] for i in orden]
+folios_ord = [int(kf(r[11])) for r, _ in filas]
+assert folios_ord == sorted(folios_ord), "no quedó ordenada por folio"
+print("Orden por folio verificado (réplica de la macro):", folios_ord[0], "→", folios_ord[-1])
+
+# muestra: la lista completa que se imprimiría (si se pide con MAQUETA_N se limita a las primeras N filas)
+import os
+muestra = filas[: int(os.environ["MAQUETA_N"])] if os.environ.get("MAQUETA_N") else filas
 
 AZUL = "1F3864"
 wb = Workbook()
 ws = wb.active
 ws.title = "POR ARQUEAR"
 cols = [  # (encabezado, ancho, índice en A:Q, alineación)
-    ("Folio", 9, 11, "center"), ("Docto.", 12, 2, "left"), ("Emisor", 19, 3, "left"), ("Deudor garantía", 25, 6, "left"),
-    ("F. término", 10.5, 8, "center"), ("Es", 4, 12, "center"), ("Monto en pesos", 14, 16, "right"),
-    ("Alerta", 30, None, "left"), ("Resultado\nE / NE", 10, "blank", "center"), ("Observación", 17, "blank", "left"),
+    ("Folio", 10, 11, "center"), ("Docto.", 12, 2, "left"), ("Emisor", 21, 3, "left"), ("Deudor garantía", 29, 6, "left"),
+    ("F. término", 11, 8, "center"), ("Es", 4, 12, "center"),
+    ("Alerta", 31, None, "left"), ("Resultado\nE / NE", 11, "blank", "center"), ("Observación", 21, "blank", "left"),
 ]
 fino = Side(style="thin", color="808080")
 borde = Border(left=fino, right=fino, top=fino, bottom=fino)
@@ -99,8 +132,6 @@ for i, (r, a) in enumerate(muestra, start=2):
         c.border = borde
         if h == "F. término":
             c.number_format = "dd-mm-yyyy"
-        if h == "Monto en pesos":
-            c.number_format = "#,##0"
         if h == "Alerta" and a:
             c.font = Font(name="Calibri", size=8, bold=True, color="9C0006")
             c.fill = PatternFill("solid", fgColor="FFF2CC")
@@ -127,7 +158,7 @@ ws.print_options.horizontalCentered = True
 ws.oddHeader.left.text = "LISTA DE ARQUEO FÍSICO — POR ARQUEAR"
 ws.oddHeader.left.size = 13
 ws.oddHeader.left.font = "Calibri,Bold"
-ws.oddHeader.center.text = "Período: Noviembre 2026 · Corte 30-11-2026 · Pendientes: %d documentos" % len(filas)
+ws.oddHeader.center.text = "Período: Noviembre 2026 · Corte 30-11-2026 · Pendientes: %d documentos · Orden: por folio" % len(filas)
 ws.oddHeader.center.size = 9
 ws.oddHeader.right.text = "Impreso: 02-12-2026 09:30"
 ws.oddHeader.right.size = 9

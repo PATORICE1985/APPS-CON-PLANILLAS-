@@ -1,4 +1,4 @@
-"""Verifica el .xlsm armado sin Excel (v6.3). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
+"""Verifica el .xlsm armado sin Excel (v6.4). Uso: python3 -W ignore -I verificar_xlsm.py original.xlsx modCustodia.bas salida.xlsm [carga_inicial.json]
 Con el JSON de la carga inicial también comprueba que las hojas CUSTODIA, PARA DEVOLUCIÓN y HISTORIAL BAJAS cuadran con la GLOBAL."""
 import html
 import io
@@ -129,7 +129,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.3"' in fuente_bas, "el módulo es la v6.3 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.4"' in fuente_bas, "el módulo es la v6.4 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 
@@ -152,6 +152,24 @@ chk(ap.count("Leer(wsC, NC_CUST)") == 1 and "rapido = (dQC.Count <= MAX_FILAS_BO
 chk('RespaldoDelDia("antes_registro"' in cuerpo("RegistrarLoteInt") and 'RespaldoDelDia("antes_entrega"' in cuerpo("RegistrarEntregaInt") and "RESPALDO_CADA_REGISTRO As Boolean = False" in fuente_bas
     and all('Respaldo("%s"' % mot in fuente_bas for mot in ("antes_cargar", "antes_consolidar", "antes_bajas", "antes_salidas", "antes_cierre")),
     "respaldo: REGISTRAR y ENTREGAR guardan uno por día de trabajo; CARGAR GLOBAL, CONSOLIDAR, BAJAS y CERRAR MES siguen guardando el suyo cada vez")
+# --- v6.4 arqueo: la lista que se imprime sale ordenada por folio, sin Glosa/Ref./Moneda/Monto en pesos; POR ARQUEAR también queda por folio
+ip = cuerpo("ImprimirPorArquear")
+chk("ClaveOrdenFolio(a(sel(i), C_FOLIO))" in ip and "OrdenarIndices clave, ord, n" in ip and "ri = sel(ord(i))" in ip,
+    "IMPRIMIR LISTA ordena SIEMPRE por folio (sea cual sea el orden o el filtro de la hoja)")
+chk('cab = Array("Folio", "Docto.", "Emisor", "Deudor garantía", "F. término", "Es", "Alerta", "Resultado" & vbLf & "E / NE", "Observación")' in ip
+    and "Monto en pesos" not in ip and "Glosa" not in ip and "Moneda" not in ip and "C_MONTO" not in ip and "ReDim datos(1 To n, 1 To 9)" in ip
+    and 'wsP.Range("A1:I" & n + 1)' in ip and "A1:J" not in ip,
+    "la lista impresa trae 9 columnas (Folio, Docto., Emisor, Deudor, F. término, Es, Alerta, Resultado, Observación): sin Glosa, Ref., Moneda ni Monto en pesos")
+chk("OrdenarMatrizPorFolio arq, nArq, NC_ARQ" in cuerpo("CruzarPorArquear") and "OrdenarMatrizPorFolio rest, nRest, NC_ARQ" in cuerpo("ConsolidarArqueo"),
+    "POR ARQUEAR se escribe ordenada por folio al cargar la GLOBAL, al consolidar y al procesar bajas")
+oi = cuerpo("OrdenarIndices")
+chk("gap < n \\ 3" in oi and "gap = gap * 3 + 1" in oi and "gap = gap \\ 3" in oi and "clave(idx(j - gap)) <= clave(tmp)" in oi
+    and 'String$(18, "0")' in cuerpo("ClaveOrdenFolio"), "el ordenador por folio (Shell sort) y su clave numérica de 18 dígitos están completos")
+# --- INCIDENCIAS: NO ENCONTRADO sobre una incidencia ya existente la actualiza (no la duplica) y ENCONTRADO la resuelve
+ca = cuerpo("ConsolidarArqueo")
+chk('inc(idx, C_INC_ESTADO) = "VIGENTE"' in ca and 'inc(idx, C_INC_ESTADO) = "RESUELTA"' in ca and "newI(nNewI, C_INC_ESTADO)" in ca
+    and re.search(r'Case "NO ENCONTRADO"\s+If dInc\.Exists\(k\) Then.*?Else.*?nNewI = nNewI \+ 1', ca, re.S) is not None,
+    "CONSOLIDAR: NO ENCONTRADO sobre una incidencia existente la actualiza (sin duplicar); solo crea una nueva si el folio no estaba; ENCONTRADO la deja RESUELTA")
 ab = cuerpo("AlAbrir")
 chk("ScreenUpdating = False" in ab and "ScreenUpdating = True" in ab and "tardaron" in ab, "AlAbrir: protege las hojas con la pantalla quieta y muestra cuánto tardaron las macros de apertura")
 from oletools.olevba import VBA_Parser  # noqa: E402
