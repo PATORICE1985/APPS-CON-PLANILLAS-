@@ -47,7 +47,7 @@ chk(o.elegir_para_informe([]) == ("", [], 0), "sin incidencias listas: no hay in
 
 # --- el texto del informe nombra el arqueo de las incidencias (no la GLOBAL cargada hoy)
 item = {"r": [10, 1, "123", "BANCO X", 76000000, 0, "DEUDOR Y", None, None, None, None, "555", "V", None, None, None, 1000000, "NO HA INGRESADO A TESORERIA", "Octubre 2026", "Octubre 2026", "VIGENTE"],
-        "clase": 1, "base": "NO HA INGRESADO A TESORERIA", "resto": "", "refol": False, "texto_refol": "", "falta": "", "solic": o.solicitud_base(1, False)}
+        "clase": 1, "base": "NO HA INGRESADO A TESORERIA", "resto": "", "falta": "", "solic": o.solicitud_base(1)}
 asunto, cuerpo = o.informe([item], "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
 chk("arqueo de octubre de 2026" in asunto and "Informe de incidencias del arqueo de octubre de 2026" in cuerpo and "arqueo físico de octubre de 2026" in cuerpo
     and "(noviembre de 2026) la mantiene vigente" in cuerpo,
@@ -73,9 +73,27 @@ chk("«No ha ingresado a Tesorería»" in normal["fund"], "el fundamento de una 
 asunto, cuerpo = o.informe([sd, normal], "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
 chk(cuerpo.count("<b>2.") == 1 and "2 boletas" in cuerpo, "informe: la SIN DETALLE queda en la MISMA sección que las «no ha ingresado» (una sola sección, 2 boletas)")
 
+# --- una boleta «no ha ingresado» que tiene OTRO folio con el mismo N° de documento y RUT en CUSTODIA NO se separa como «posible refoliado»:
+#     son boletas certificadas que aún no ingresan a Tesorería y se tratan igual que las demás «no ha ingresado»
+cust_mismo_docto = [tuple([None] * 2 + ["77"] + [None] * 1 + [76000000] + [None] * 6 + ["555"] + [None] * 8)]
+fila_a, fila_b = fila_inc("900010", "NO HA INGRESADO A TESORERIA"), fila_inc("900011", "NO HA INGRESADO A TESORERIA")
+dos = o.calcular(cust_mismo_docto, [fila_a, fila_b], [], [], {"900010", "900011"}, "Noviembre 2026")
+asu2, cue2 = o.informe(dos, "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
+chk(cue2.count("<b>2.") == 1 and "2 boletas" in cue2 and "refoliado" not in cue2.lower() and "refoliado" not in dos[0]["fund"].lower() and "refoliado" not in dos[0]["solic"].lower(),
+    "informe: no hay sección ni mención de «posible refoliado»; todas las «no ha ingresado» van en un solo grupo")
+chk(dos[0]["solic"] == dos[1]["solic"] == o.solicitud_base(1) and dos[0]["fund"].endswith("«No ha ingresado a Tesorería»."),
+    "las «no ha ingresado» llevan el mismo fundamento y la misma solicitud, tengan o no otro folio con igual N° de documento")
+
+# --- la columna «Antecedentes» solo aparece cuando algún folio de la sección tiene algo que anotar
+chk("Antecedentes" not in cue2, "informe: sin observaciones en la sección, no hay columna «Antecedentes» llena de guiones")
+fila_c = list(fila_inc("900012", "NO HA INGRESADO A TESORERIA | REITERA DESDE ARQUEOS ANTIGUOS"))
+conobs = o.calcular([], [fila_a, tuple(fila_c)], [], [], {"900010", "900012"}, "Noviembre 2026")
+asu3, cue3 = o.informe(conobs, "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
+chk("Antecedentes" in cue3 and "Obs. de arqueos: REITERA DESDE ARQUEOS ANTIGUOS." in cue3, "informe: si un folio trae observaciones de arqueos, aparece la columna «Antecedentes» con ese texto")
+
 # --- sin montos, sin «Contabilidad», con la Sección Boleta de Garantía y fechas en texto corrido
 chk("$" not in asunto and "$" not in cuerpo and "Monto" not in cuerpo and "1.932.560" not in cuerpo, "informe: no suma ni muestra montos (arqueo por unidades de boleta y folio)")
-chk("Contabilidad" not in cuerpo and "Contabilidad" not in sd["fund"] and "Contabilidad" not in "".join(o.solicitud_base(c, rf) for c in (0, 1, 2, 3, 4, 6) for rf in (False, True)),
+chk("Contabilidad" not in cuerpo and "Contabilidad" not in sd["fund"] and "Contabilidad" not in "".join(o.solicitud_base(c) for c in (0, 1, 2, 3, 4, 6)),
     "informe, fundamento y solicitudes no dicen «Contabilidad»")
 chk("Sección Boleta de Garantía" in cuerpo and "Sección Boleta de Garantía" in sd["fund"], "se habla de la «Sección Boleta de Garantía»")
 chk(asunto == "Informe de incidencias del arqueo de octubre de 2026 · 2 boletas", "asunto: «arqueo de octubre de 2026 · 2 boletas» (sin monto)")

@@ -186,6 +186,8 @@ chk("FmtMiles" not in _cor and "C_MONTO" not in _cor and "Monto" not in _cor and
     "módulo: el correo a Garantías no suma ni muestra montos (ni en el asunto, ni en las tablas, ni en el Excel adjunto)")
 chk("Contabilidad" not in _blq and _blq.count("Sección Boleta de Garantía") >= 4,
     "módulo: los textos del informe dicen «Sección Boleta de Garantía» y no «Contabilidad»")
+chk("refolia" not in _blq.lower() and "refolia" not in _cor.lower(),
+    "módulo: el informe a Garantías no separa ni menciona «posible refoliado» (las «no ha ingresado» van todas juntas)")
 chk("sinDet = (clase(r) = 5)" in _com and 'baseT(r) = "NO HA INGRESADO A TESORERIA"' in _com and "completa la columna Incidencia" not in fuente_bas
     and "escribe tú el Fundamento" not in fuente_bas and "Private Const MIN_TEXTO_INC As Long = 15" in fuente_bas and "Private Function TextoVacio(" in fuente_bas,
     "módulo: la SIN DETALLE se informa como «no ha ingresado a Tesorería» (ya no manda a editar la columna R, protegida) y un '.' cuenta como texto vacío")
