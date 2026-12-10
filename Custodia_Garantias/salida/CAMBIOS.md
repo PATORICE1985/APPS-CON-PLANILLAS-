@@ -2,7 +2,28 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
-## 0. Versión 6.4 / 6.4.1 (arqueo de noviembre: lista por folio y más limpia)
+## 0. Versión 6.5 (INCIDENCIAS: informe listo para enviar a Garantías, cada una argumentada)
+
+Origen: pedido de dejar la pestaña **INCIDENCIAS** lista para **enviar por correo a Garantías e informar las incidencias, cada una bien argumentada**, con aspecto de **informe pero simple de leer**. Aclaración posterior: lo que se manda ahora es el informe del **arqueo de octubre** (las incidencias detectadas en octubre); **noviembre se está arqueando** y no debe mezclarse.
+
+| Qué | Cómo queda |
+|---|---|
+| **Hoja INCIDENCIAS** | Nuevas columnas **V** Fundamento · **W** Solicitud a Garantías · **X** ¿Lista para enviar? (LISTA en verde / «FALTA: …» en rojo) · **Y** Enviada a Garantías (fecha) · **Z** Respuesta de Garantías. Arriba, en **G4**, el correo de Garantías (varios separados por `;`). Las columnas A:U no cambian: **CONSOLIDAR / CERRAR MES siguen actualizando las incidencias en su lugar** y V:Z se conservan |
+| **4 botones** | **ARMAR FUNDAMENTOS** (escribe V y W solo donde están vacíos; con «Sí» rearma todo) · **REVISAR** (llena X: qué falta) · **PREPARAR CORREO A GARANTÍAS** (deja el **borrador** en Outlook; **no envía**) · **MARCAR COMO ENVIADA** (anota la fecha en Y) |
+| **Fundamento (V)** | Solo con **hechos que el libro puede comprobar**: la GLOBAL informa el folio como vigente; no figura en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS; si existe otro folio en CUSTODIA con el mismo N° de documento y RUT (**posible refoliado**) o se descartó; el texto registrado en el arqueo. **No inventa** motivos: una incidencia «SIN DETALLE» queda en **FALTA** hasta que se complete la columna R |
+| **Solicitud (W)** | Propuesta según el tipo de incidencia (no ingresó · endosada · hecha efectiva · mal clasificada · posible refoliado). **Es una propuesta: se puede editar a mano** y no se pisa al volver a armar (salvo que respondas «Sí» a rearmar todo) |
+| **El correo** | Con forma de **informe**: franja de título → **1. Resumen** (tabla: situación · documentos · monto · qué se solicita) → **2. Detalle por situación** (qué se verificó · qué se solicita · tabla folio/T/docto./emisor/deudor/F. término/monto/antecedentes) → **3. Respuesta** y firma. Adjunta un Excel con el fundamento completo de **cada** documento |
+| **Qué incluye cada informe** | Filas **VIGENTES**, **LISTA**, **visibles** (si filtras por Emisor, sale solo eso), **sin fecha de envío** y **de un solo arqueo** (columna S «Período detectado»). Si hay LISTAS de más de un arqueo, **pregunta de cuál** (por defecto el más antiguo: **octubre**) y deja las otras fuera. El asunto y el título dicen el arqueo de las incidencias, **no** el mes cargado hoy: «Informe de incidencias del arqueo de Octubre 2026 · 43 documentos · $169.699.561». La GLOBAL cargada (noviembre) se cita solo como verificación «al emitir este informe» |
+| **Sin Outlook** | Si Outlook no abre (p. ej. «nuevo Outlook» o restricción de TI), **guarda el Excel** en Documentos y avisa la ruta para adjuntarlo a mano |
+| **Libro en uso (noviembre)** | Importando solo el módulo (`MANUAL.md` §7) las macros **instalan solas** las columnas y botones la primera vez, o con la macro `InstalarIncidenciasGarantias` (Alt+F8). **No se toca ninguna incidencia ni dato** |
+
+**Con los datos reales (oráculo en Python, sin Excel):** 44 incidencias vigentes → **43 LISTAS** y **1 con FALTA** (la «SIN DETALLE», que debes completar); 8 con posible refoliado. Secciones del informe: no ha ingresado a Tesorería (31 + 8 con posible refoliado) · endosada para devolución (2) · hecha efectiva (1) · mal clasificada en la GLOBAL (1); total de las 43: $169.699.561.
+
+**Verificación (sin Excel):** `verificar_xlsm.py` con 8 comprobaciones nuevas (120 en total, todo OK); analizador del módulo en 0 observaciones; `herramientas/incidencias_garantias/prueba_oraculo.py` (11 pruebas con datos sintéticos: orden de períodos, clases, textos, elección del arqueo). **No se ejecutó en Excel ni en Outlook:** ver `PRUEBAS_V6.md`, A03.
+
+Cambios técnicos: `modCustodia.bas` 6.5 (bloque «INCIDENCIAS PARA GARANTÍAS», `AplicarFiltro` cubre A:Z en INCIDENCIAS); `armar_xlsm.py` agrega V:Z, fila 4, formato condicional de X y 4 botones; nuevo `herramientas/incidencias_garantias/` (oráculo y pruebas; los datos reales no se versionan).
+
+## 0b. Versión 6.4 / 6.4.1 (arqueo de noviembre: lista por folio y más limpia)
 
 Origen: los chicos buscan las boletas en las cajas **ordenadas por folio** y la lista impresa traía datos que sobran. Pedido: la base que se imprime para el arqueo debe estar **siempre ordenada por folio** y sin Glosa, Ref., Moneda ni Monto en pesos, «cuadrada para imprimir».
 

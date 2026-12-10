@@ -1,4 +1,4 @@
-"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 6.4.1).
+"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 6.5).
 
 Toma la planilla original (.xlsx) y le agrega: el proyecto VBA (construido según MS-OVBA a partir de un modelo real
 creado por Excel), las hojas REGISTRAR, ENTREGAR, PARA DEVOLUCIÓN, MOVIMIENTOS (bitácora) e INFORMES, la portada INICIO rediseñada (inicio_diseno.py: tarjetas, DÍA A DÍA y ARQUEO separados, botones como formas),

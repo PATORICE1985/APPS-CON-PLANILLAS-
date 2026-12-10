@@ -8,6 +8,22 @@
 3. Debe abrir en **INICIO** (portada nueva) con la versión **6.1** al pie. Las hojas están protegidas (clave `tesoreria`).
 4. Cuenta de partida (octubre 2026): **CUSTODIA 19.897 · PARA DEVOLUCIÓN 231 · HISTORIAL BAJAS 86 · incidencias 44 · GLOBAL 20.258**.
 
+## A03. Incidencias para Garantías — prueba nueva de la v6.5 (hacer en una COPIA; no se envía ningún correo)
+
+| N° | Qué hacer | Qué debe pasar |
+|---|---|---|
+| A03.1 | Abre **INCIDENCIAS** | Hay una fila 4 «Enviar a (correo de Garantías…)» con la celda **G4** amarilla; columnas **V a Z** (Fundamento · Solicitud · ¿Lista? · Enviada · Respuesta) y **6 botones** en una sola fila: ← INICIO · BUSCAR FOLIO · ARMAR FUNDAMENTOS · REVISAR · PREPARAR CORREO A GARANTÍAS · MARCAR COMO ENVIADA, sin superponerse |
+| A03.2 | Escribe un correo tuyo en **G4** y presiona **ARMAR FUNDAMENTOS** | Mensaje con «Incidencias VIGENTES: 44 · Fundamentos escritos: 43 · LISTAS: 43 · Con algo por completar: 1». V y W se llenan (las filas se ensanchan para leerse). La del «SIN DETALLE» queda sin fundamento |
+| A03.3 | Presiona **REVISAR** | X en verde «LISTA» (43) y en rojo «FALTA: sin detalle; completa la columna Incidencia (R) antes de enviar» (1) |
+| A03.4 | Edita a mano la **Solicitud (W)** de una fila y vuelve a presionar ARMAR FUNDAMENTOS respondiendo **No** | Tu texto se respeta |
+| A03.5 | Presiona **PREPARAR CORREO A GARANTÍAS** y responde **Sí** a la pregunta | Se abre un **borrador** en Outlook (**no se envía**) con asunto «Informe de incidencias del arqueo de **Octubre 2026** · 43 documentos · $169.699.561», para = lo de G4, un Excel adjunto y el cuerpo como informe: título «INFORME DE INCIDENCIAS DEL ARQUEO · OCTUBRE 2026», 1. Resumen (5 filas + total), 2. Detalle por situación (2.1 a 2.5), 3. Respuesta y firma. **Debe decir Octubre aunque la GLOBAL cargada sea de noviembre** |
+| A03.6 | Abre el Excel adjunto | 43 filas con Folio, T, Docto., Emisor, Deudor, F. término, Monto, Incidencia, **Fundamento** y **Solicitud** completos. Revisa que el fundamento de 3 documentos sea **verdad** (por ejemplo, busca su folio en CUSTODIA y en PARA DEVOLUCIÓN) |
+| A03.7 | Filtra INCIDENCIAS por un Emisor y vuelve a presionar PREPARAR CORREO | El informe trae **solo** esas filas |
+| A03.8 | Cierra Outlook (o ejecútalo desde un PC sin Outlook clásico) y repite A03.5 | Avisa «No pude abrir Outlook» y deja el Excel en *Documentos* con la ruta indicada |
+| A03.9 | **Solo cuando realmente envíes el correo:** presiona **MARCAR COMO ENVIADA** | Pregunta «¿Marcar 43 incidencia(s) del arqueo de Octubre 2026…?». Al aceptar, **Y** muestra la fecha de hoy en esas 43; un nuevo PREPARAR CORREO dice que no hay LISTAS pendientes de envío |
+| A03.10 | Después de **CONSOLIDAR ARQUEO** de noviembre (en la copia) | V:Z de las incidencias existentes siguen ahí; las incidencias nuevas (período «Noviembre 2026») quedan con V:Z editables. Al presionar PREPARAR CORREO con las de octubre y noviembre LISTAS, **pregunta de qué arqueo** (1 = Octubre 2026, 2 = Noviembre 2026) |
+| A03.11 | En un libro **anterior a la v6.5** (importa solo el módulo, MANUAL §7): `Alt+F8` → `InstalarIncidenciasGarantias` | Agrega V:Z, la fila 4 con G4 y los 4 botones **sin tocar** las incidencias. Si algún paso falla, el mensaje dice cuál: mándame ese texto |
+
 ## A02. Arqueo: lista por folio — prueba nueva de la v6.4 / v6.4.1
 
 | N° | Haz esto | Debe pasar |

@@ -1,4 +1,4 @@
-# Manual — Control de Custodia de Garantías (versión 6.4.1)
+# Manual — Control de Custodia de Garantías (versión 6.5)
 
 > **La idea en una línea:** cada boleta está en **un solo lugar**: `EN CUSTODIA` (cajas fuertes) · `PARA DEVOLUCIÓN` (fuera de custodia, en archivadores ordenados por RUT del deudor, esperando al cliente) · `HISTORIAL BAJAS` (ya salió: retirada, cobrada, etc.).
 > Todo se opera con botones desde **INICIO**. Las hojas están protegidas (clave `tesoreria`) y no tienen fórmulas: todo lo hacen las macros.
@@ -15,7 +15,7 @@
 | **CUSTODIA** | Lo que hay en las cajas fuertes (con fecha y período de ingreso) | La planilla |
 | **MOVIMIENTOS** *(azul)* | Bitácora de lo registrado (solo lectura) | La planilla |
 | **INFORMES** | Cifras para informar (ver §4) | La planilla |
-| **POR ARQUEAR · INCIDENCIAS · BAJAS · GLOBAL** | Cruce mensual con la base de Contabilidad | La planilla (tú marcas RESULTADO / ACCIÓN) |
+| **POR ARQUEAR · INCIDENCIAS · BAJAS · GLOBAL** | Cruce mensual con la base de Contabilidad. En **INCIDENCIAS** además se prepara el informe a Garantías (ver §3a) | La planilla (tú marcas RESULTADO / ACCIÓN; en INCIDENCIAS escribes G4 y, si quieres, la Solicitud y la Respuesta) |
 | **HISTORIAL BAJAS** | Todo lo que salió de custodia: motivo, fecha, quién retiró y observación | La planilla |
 
 **Colores:** amarillo = lo escribes tú (en REGISTRAR y ENTREGAR) · azul o blanco = lo llena la planilla · verde = OK · rojo = error o revisar · ámbar = pendiente.
@@ -75,6 +75,16 @@
 
 **Respaldos:** antes de cargar la GLOBAL, consolidar, dar de baja o cerrar el mes se guarda **una copia cada vez** en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). En el día a día —**registrar una salida o entregar**— se guarda **la primera copia del día** (desde que abres el libro) y esa misma sirve para los registros siguientes: copiar el libro entero (≈ 30 MB) tarda y, así, cada boleta se mueve en segundos. Si prefieres una copia en cada registro, se cambia `RESPALDO_CADA_REGISTRO` a `True` en el módulo `modCustodia`. Si el respaldo falla, **no se sigue**.
 
+## 3a. Informar las incidencias a Garantías — hoja INCIDENCIAS (v6.5)
+Cada incidencia **vigente** se informa con su **fundamento** (solo hechos que el libro comprueba) y una **solicitud**. Se trabaja de izquierda a derecha con los 4 botones de la hoja:
+1. **Escribe el correo de Garantías en la celda G4** (varios, separados por `;`). Si la dejas vacía, lo escribes en Outlook.
+2. **ARMAR FUNDAMENTOS:** llena **Fundamento (V)** y **Solicitud (W)** de cada incidencia vigente. Lo que ya está escrito **no se pisa** (si preguntas «¿rearmar todo?», responde **No** para respetar lo que editaste; **Sí** después de CONSOLIDAR si cambió algún detalle). La Solicitud es una **propuesta**: puedes reescribirla fila por fila.
+3. **REVISAR:** la columna **X** dice **LISTA** (verde) o **FALTA: …** (rojo) con el motivo. Ejemplos de FALTA: la incidencia no tiene detalle (completa la columna R); el folio ya apareció en CUSTODIA, PARA DEVOLUCIÓN o HISTORIAL BAJAS (probablemente corresponde cerrarla); la GLOBAL cargada ya no lo informa.
+4. **PREPARAR CORREO A GARANTÍAS:** abre un **borrador en Outlook** con el informe (resumen · detalle por situación · respuesta) y un Excel adjunto con el fundamento de cada documento. **No envía nada:** lo revisas y lo envías tú. Incluye solo filas **visibles, VIGENTES, LISTAS y sin fecha de envío**; si filtras por un Emisor, sale solo ese. Si hay LISTAS de más de un arqueo, **pregunta de cuál es** (cada informe es de un solo arqueo: el asunto dice, por ejemplo, «arqueo de Octubre 2026»). Si Outlook no abre, deja el Excel guardado en *Documentos* y te dice la ruta.
+5. **MARCAR COMO ENVIADA:** después de enviar, anota la fecha de hoy en **Enviada (Y)** de esas mismas filas (no vuelven a salir en el próximo informe; para reenviarlas, borra su fecha).
+6. Cuando Garantías responda, anótalo en **Respuesta (Z)**. La incidencia se cierra sola cuando la boleta llega (ENCONTRADO o ingreso).
+**Mientras se arquea el mes siguiente:** las incidencias de octubre siguen siendo del «arqueo de Octubre 2026» aunque ya esté cargada la GLOBAL de noviembre; las que se detecten en noviembre entran con período «Noviembre 2026» y salen en otro informe.
+
 ## 4. INFORMES (botón en INICIO)
 Ocho bloques, con **ACTUALIZAR INFORMES** (recalcula con los datos de hoy) e **IMPRIMIR**:
 1. **Situación hoy:** en custodia (boletas y monto), PARA DEVOLUCIÓN (y cuántos RUT), por ingresar con CERRAR MES, incidencias, bajas por confirmar, por arquear, GLOBAL cargada.
@@ -102,4 +112,5 @@ Los mensajes de error indican el **paso** en que falló, el detalle y la ruta de
 4. Menú **Archivo → Importar archivo…** → elige `src\modCustodia.bas` (la versión nueva). Debe aparecer `modCustodia` otra vez en *Módulos*.
 5. Menú **Depurar → Compilar VBAProject**: no debe mostrar ningún error (si lo muestra, mándame el pantallazo y vuelve a la copia).
 6. Cierra el editor y **guarda** el libro como `.xlsm`. Los botones, las hojas, las marcas y la GLOBAL cargada quedan como estaban; los mensajes de las macros mostrarán la versión nueva en el título.
+**Desde la v6.5:** además, la hoja INCIDENCIAS necesita sus columnas V:Z y 4 botones. No hace falta reemplazar el libro: después de importar el módulo presiona `Alt + F8` → elige `InstalarIncidenciasGarantias` → *Ejecutar* (también se instalan solas la primera vez que se corre cualquiera de las 4 macros). No toca ninguna incidencia.
 Vale para libros v6.1 o posteriores. No reemplaces el archivo de trabajo por el `.xlsm` entregado si ya cargaste datos del mes: ese parte desde la carga de octubre.
