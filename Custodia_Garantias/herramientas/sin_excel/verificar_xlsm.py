@@ -85,7 +85,10 @@ def _bloq(sx_txt, ref):                                   # True = celda bloquea
     return m_ is not None and 'locked="0"' not in _xf0[int(m_.group(1))]
 
 
-chk(all(re.search(r'<c r="%s%d" s="\d+"/>' % (c, r), _sn) for c in "VWXYZ" for r in range(6, _nf + 1)), "INCIDENCIAS: V:Z con formato en las %d filas de datos" % (_nf - 5))
+chk(all(re.search(r'<c r="%s%d" s="\d+"(?:/>| t="inlineStr">)' % (c, r), _sn) for c in "VWXYZ" for r in range(6, _nf + 1)), "INCIDENCIAS: V:Z con formato en las %d filas de datos" % (_nf - 5))
+_xs = [_tx("X%d" % r) for r in range(6, _nf + 1)]
+chk(all(x_ is None or x_ == "LISTA" or x_.startswith("FALTA") for x_ in _xs) and all(_tx("W%d" % r) for r in range(6, _nf + 1) if _tx("X%d" % r) == "LISTA"),
+    "INCIDENCIAS: si viene armada, cada fila LISTA tiene Solicitud y las demás dicen FALTA (%d LISTA · %d FALTA · %d sin armar)" % (_xs.count("LISTA"), sum(1 for x_ in _xs if x_ and x_.startswith("FALTA")), _xs.count(None)))
 chk(all(not _bloq(_sn, "%s%d" % (c, r)) for c in "VWYZ" for r in range(6, _nf + 1)) and all(_bloq(_sn, "X%d" % r) for r in range(6, _nf + 1)),
     "INCIDENCIAS: V, W, Y y Z se pueden escribir (hoja protegida); X (resultado de la revisión) queda bloqueada")
 chk(_tx("A4") is not None and _tx("A4").startswith("Enviar a") and not _bloq(_sn, "G4") and '<mergeCell ref="G4:K4"/>' in _sn and _bloq(_sn, "A4"),

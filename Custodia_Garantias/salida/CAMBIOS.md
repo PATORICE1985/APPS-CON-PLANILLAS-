@@ -17,6 +17,8 @@ Origen: pedido de dejar la pestaña **INCIDENCIAS** lista para **enviar por corr
 | **Sin Outlook** | Si Outlook no abre (p. ej. «nuevo Outlook» o restricción de TI), **guarda el Excel** en Documentos y avisa la ruta para adjuntarlo a mano |
 | **Libro en uso (noviembre)** | Importando solo el módulo (`MANUAL.md` §7) las macros **instalan solas** las columnas y botones la primera vez, o con la macro `InstalarIncidenciasGarantias` (Alt+F8). **No se toca ninguna incidencia ni dato** |
 
+**El .xlsm de referencia viene con INCIDENCIAS ya armada** (Fundamento, Solicitud y «LISTA» de las 44 vigentes, calculados con la GLOBAL de octubre que ese libro trae cargada) mediante `herramientas/incidencias_garantias/prellenar_incidencias.py`: se puede probar PREPARAR CORREO sin pasos previos (solo falta escribir el correo en G4). Es el mismo cálculo de ARMAR FUNDAMENTOS + REVISAR.
+
 **Con los datos reales (oráculo en Python, sin Excel):** 44 incidencias vigentes → **43 LISTAS** y **1 con FALTA** (la «SIN DETALLE», que debes completar); 8 con posible refoliado. Secciones del informe: no ha ingresado a Tesorería (31 + 8 con posible refoliado) · endosada para devolución (2) · hecha efectiva (1) · mal clasificada en la GLOBAL (1); total de las 43: $169.699.561.
 
 **Verificación (sin Excel):** `verificar_xlsm.py` con 8 comprobaciones nuevas (120 en total, todo OK); analizador del módulo en 0 observaciones; `herramientas/incidencias_garantias/prueba_oraculo.py` (11 pruebas con datos sintéticos: orden de períodos, clases, textos, elección del arqueo). **No se ejecutó en Excel ni en Outlook:** ver `PRUEBAS_V6.md`, A03.
