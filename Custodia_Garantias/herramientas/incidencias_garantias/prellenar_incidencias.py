@@ -26,7 +26,7 @@ def filas(nombre, n):
 cust, inc_filas = filas("CUSTODIA", 20), filas("INCIDENCIAS", 21)
 pdev, hist = filas("PARA DEVOLUCIÓN", 24), filas("HISTORIAL BAJAS", 23)
 g = {o.key_folio(r[11]) for r in wb["GLOBAL"].iter_rows(min_row=6, values_only=True) if r[11] is not None}
-calc = o.calcular(cust, inc_filas, pdev, hist, g, per_global, o.leer_manual(wb))     # lo que la persona ya escribió en V y W de las SIN DETALLE se respeta
+calc = o.calcular(cust, inc_filas, pdev, hist, g, per_global)
 
 # --- celdas a escribir por fila de la hoja (las incidencias empiezan en la fila 6, en el mismo orden)
 valores = {}

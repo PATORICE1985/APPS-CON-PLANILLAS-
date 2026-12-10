@@ -68,7 +68,7 @@ def frase_normal(s):
     for i in range(len(s) - 2):
         if s[i:i + 2] == ". ":
             s = s[:i + 2] + s[i + 2].upper() + s[i + 3:]
-    for a, b in (("tesoreria", "tesorería"), ("informacion", "información"), ("devolucion", "devolución")):
+    for a, b in (("tesoreria", "Tesorería"), ("informacion", "información"), ("devolucion", "devolución")):
         s = s.replace(a, b)
     s = s.replace(" global ", " GLOBAL ")
     if s.endswith(" global"):
@@ -77,54 +77,54 @@ def frase_normal(s):
 
 
 def solicitud_base(clase, refol):
+    """Réplica de SolicitudBase(): lo que se pide a Garantías según el tipo de incidencia."""
     if clase in (1, 6):
         if refol:
-            return ("Confirmar si el folio informado y el folio que está en CUSTODIA corresponden al mismo documento (cambio de folio), "
+            return ("Confirmar si el folio informado y el folio que está en CUSTODIA corresponden a la misma boleta (cambio de folio), "
                     "para dar de baja el que corresponda.")
-        return ("Confirmar si Garantías recibió este documento y, de ser así, indicar fecha y destino (entrega a Tesorería, devolución u otro). "
-                "Si no fue recibido, regularizar su estado con Contabilidad.")
+        return ("Confirmar si Garantías recibió esta boleta y, de ser así, indicar fecha y destino (entrega a Tesorería, devolución u otro). "
+                "Si no fue recibida, regularizar su estado con la Sección Boleta de Garantía.")
     if clase == 2:
-        return "Regularizar con Contabilidad el estado del documento en la GLOBAL, de modo que coincida con el registro de Tesorería (endosada para devolución)."
+        return "Regularizar con la Sección Boleta de Garantía el estado de la boleta en la BASE GLOBAL, de modo que coincida con el registro de Tesorería (endosada para devolución)."
     if clase == 3:
-        return "Confirmar el cobro (fecha y documento de respaldo) y regularizar con Contabilidad su baja en la GLOBAL."
+        return "Confirmar el cobro (fecha y documento de respaldo) y regularizar con la Sección Boleta de Garantía su baja en la BASE GLOBAL."
     if clase == 4:
-        return "Corregir con Contabilidad la clasificación del documento en la GLOBAL, según el registro de Tesorería."
-    if clase == 5:
-        return ""
+        return "Corregir con la Sección Boleta de Garantía la clasificación de la boleta en la BASE GLOBAL, según el registro de Tesorería."
     return "Revisar el caso e informar a Tesorería su estado, para regularizarlo."
 
 
-def fundamento_texto(folio, clase, base, resto, per_global, per_det, per_rev, texto_refol):
-    if clase == 5:
-        return ""
-    s = "A la fecha, la BASE GLOBAL de Contabilidad" + (" (%s)" % per_global if per_global else "") + " informa el folio %s como documento vigente." % folio
+def periodo_texto(per):
+    """Réplica de PeriodoTexto(): "Octubre 2026" -> "octubre de 2026"."""
+    per = per.strip()
+    if " " in per:
+        mes, anio = per.split(" ", 1)
+        if anio.replace(".", "", 1).isdigit():
+            return mes.lower() + " de " + anio
+    return per
+
+
+def fundamento_texto(folio, clase, base, resto, per_global, per_det, per_rev, texto_refol, sin_detalle=False):
+    """Réplica de FundamentoTexto(): solo hechos que el libro puede comprobar."""
+    s = "A la fecha, la BASE GLOBAL de la Sección Boleta de Garantía" + (" (%s)" % periodo_texto(per_global) if per_global else "") + " informa el folio %s como boleta vigente." % folio
     if clase in (1, 6):
-        s += " En el arqueo físico" + (" de %s" % per_rev if per_rev else "") + " no fue ubicado en las cajas de Tesorería."
+        s += " En el arqueo físico" + (" de %s" % periodo_texto(per_rev) if per_rev else "") + " no fue ubicada en las cajas de Tesorería."
     s += " Revisado en los controles de Tesorería, no figura en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS"
     if texto_refol:
         s += ", pero SÍ existe en CUSTODIA %s con el mismo N° de documento y RUT (posible refoliado)." % texto_refol
     else:
         s += ", y no existe otro folio en custodia con el mismo N° de documento y RUT (refoliado descartado)."
-    if clase != 6:
-        s += " Incidencia registrada" + (" desde %s" % per_det if per_det else "") + ": «%s»." % frase_normal(base)
+    if clase != 6 and not sin_detalle:
+        s += " Incidencia registrada" + (" desde %s" % periodo_texto(per_det) if per_det else "") + ": «%s»." % frase_normal(base)
     elif per_det:
-        s += " Incidencia registrada desde %s." % per_det
+        s += " Incidencia registrada desde %s." % periodo_texto(per_det)
     if resto:
         s += " Observaciones de arqueos: %s." % resto
     return s
 
 
+
 def miles(x):
     return "{:,.0f}".format(x).replace(",", ".")
-
-
-def leer_manual(wb):
-    """{folio: (Fundamento, Solicitud)} tal como están hoy en las columnas V y W de INCIDENCIAS."""
-    m = {}
-    for r in wb["INCIDENCIAS"].iter_rows(min_row=6, max_col=23, values_only=True):
-        if r[11] is not None:
-            m[key_folio(r[11])] = (txt(r[21]) if len(r) > 21 else "", txt(r[22]) if len(r) > 22 else "")
-    return m
 
 
 def cargar(libro, glob):
@@ -135,16 +135,14 @@ def cargar(libro, glob):
     cust, inc = filas("CUSTODIA", 20), filas("INCIDENCIAS", 21)
     pdev = filas("PARA DEVOLUCIÓN", 24) if "PARA DEVOLUCIÓN" in wb.sheetnames else []
     hist = filas("HISTORIAL BAJAS", 23)
-    manual = leer_manual(wb)
     wg = load_workbook(glob, read_only=True)
     g = {key_folio(r[11]) for r in list(wg[wg.sheetnames[0]].iter_rows(values_only=True))[1:] if r[11] is not None}
-    return cust, inc, pdev, hist, g, manual
+    return cust, inc, pdev, hist, g
 
 
-def calcular(cust, inc, pdev, hist, g, per_global, manual=None):
+def calcular(cust, inc, pdev, hist, g, per_global):
     """Réplica de CalcularIncidencias(): una dict por incidencia con clase, fundamento, solicitud, refoliado y 'falta'.
-    manual = {folio: (Fundamento, Solicitud)} con lo que la persona escribió en V y W; solo se usa en las SIN DETALLE (clase 5), que no se arman solas."""
-    manual = manual or {}
+    Una incidencia SIN DETALLE (clase 5) se trata como «no ha ingresado a Tesorería» (clase 1), igual que en el módulo."""
     dC = {key_folio(r[11]) for r in cust}
     dP = {key_folio(r[11]) for r in pdev}
     dH = {key_folio(r[11]) for r in hist}
@@ -165,6 +163,9 @@ def calcular(cust, inc, pdev, hist, g, per_global, manual=None):
             else:
                 base, resto = det, ""
             clase = clase_incidencia(base)
+            sin_detalle = clase == 5
+            if sin_detalle:
+                clase, base = 1, "NO HA INGRESADO A TESORERIA"
             fol = dDoc.get(key_doc(r[2], r[4]), [])
             texto_refol = ""
             if fol:
@@ -180,15 +181,14 @@ def calcular(cust, inc, pdev, hist, g, per_global, manual=None):
                 falta = "FALTA: el folio ya está en HISTORIAL BAJAS (revisa si la incidencia queda RESUELTA)"
             elif k not in g:
                 falta = "FALTA: la GLOBAL cargada ya no informa este folio (revisa si se cierra la incidencia)"
-            fund = fundamento_texto(txt(r[11]), clase, base, resto, per_global, txt(r[18]), txt(r[19]), texto_refol)
-            solic = solicitud_base(clase, bool(fol))
-            if clase == 5:                                  # SIN DETALLE: el texto lo escribe la persona (columnas V y W)
-                fund, solic = manual.get(k, ("", ""))
-            d.update(clase=clase, base=base, resto=resto, refol=bool(fol), texto_refol=texto_refol, folios_refol=fol, falta=falta, fund=fund, solic=solic)
+            d.update(clase=clase, base=base, resto=resto, refol=bool(fol), texto_refol=texto_refol, folios_refol=fol, falta=falta, sin_detalle=sin_detalle,
+                     fund=fundamento_texto(txt(r[11]), clase, base, resto, per_global, txt(r[18]), txt(r[19]), texto_refol, sin_detalle),
+                     solic=solicitud_base(clase, bool(fol)))
         out.append(d)
     return out
 
 
+# ------------------------------------------------------------------ revisión (réplica de AplicarRevision)
 MIN_TEXTO_INC = 15      # un Fundamento o una Solicitud escritos tienen al menos 15 letras (un "." cuenta como vacío)
 
 
@@ -197,93 +197,85 @@ def texto_vacio(s):
 
 
 def estado_x(d):
-    """Réplica de AplicarRevision(): lo que dice la columna X de una incidencia VIGENTE ("LISTA" o "FALTA: ...")."""
+    """Lo que dice la columna X de una incidencia VIGENTE ("LISTA" o "FALTA: ...")."""
     if d["falta"]:
         return d["falta"]
-    v, w = texto_vacio(d["fund"]), texto_vacio(d["solic"])
-    if d["clase"] == 5:
-        if v and w:
-            return "FALTA: sin detalle; escribe tú el Fundamento (V) y la Solicitud (W)"
-        if v:
-            return "FALTA: sin detalle; escribe tú el Fundamento (columna V)"
-        if w:
-            return "FALTA: sin detalle; escribe tú la Solicitud (columna W)"
-        return "LISTA"
-    if v:
+    if texto_vacio(d["fund"]):
         return "FALTA: presiona ARMAR FUNDAMENTOS"
-    if w:
+    if texto_vacio(d["solic"]):
         return "FALTA: escribe la Solicitud a Garantías (columna W)"
     return "LISTA"
 
 
 # ------------------------------------------------------------------ informe (réplica de PrepararCorreoGarantias)
-RANGO = {1: "1", 6: "2", 2: "3", 3: "4", 4: "5", 5: "6", 0: "6"}
-TH = 'bgcolor="#1F3864" style="background:#1F3864;color:#FFFFFF;font-weight:bold"'
+RANGO = {1: "1", 6: "2", 2: "3", 3: "4", 4: "5", 0: "6"}
+BD = "border:1px solid #BFBFBF;padding:3px 6px;"
+TH = 'bgcolor="#F2F2F2" style="background:#F2F2F2;color:#222222;font-weight:bold;%s"' % BD
+TD = 'style="%s"' % BD
 
 
 def e(s):
     return html.escape(str(s), quote=False)
 
 
-def verificado(clase, refol, per_global, base, per_arqueo):
-    b = []
+def verificado(clase, refol, per_global, base, per_arqueo, n):
+    """Réplica de VerificadoHtml(): un párrafo corrido con lo que se verificó en la sección."""
+    uno = n == 1
+    s = ""
     if clase in (1, 6):
-        b.append("En el arqueo físico%s no fueron ubicados en las cajas de Tesorería." % (" de %s" % per_arqueo if per_arqueo else ""))
-    b.append("Al emitir este informe, la BASE GLOBAL de Contabilidad%s los informa como documentos vigentes." % (" (%s)" % per_global if per_global else ""))
-    b.append("No figuran en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS de Tesorería.")
+        s = "En el arqueo físico" + (" de %s" % e(periodo_texto(per_arqueo)) if per_arqueo else "") + (" esta boleta no fue ubicada" if uno else " estas boletas no fueron ubicadas") + " en las cajas de Tesorería. "
+    s += ("Al emitir este informe, la BASE GLOBAL de la Sección Boleta de Garantía" + (" (%s)" % e(periodo_texto(per_global)) if per_global else "")
+          + (" la mantiene vigente" if uno else " las mantiene vigentes") + " y " + ("no figura" if uno else "no figuran") + " en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS de Tesorería.")
     if clase in (1, 6):
-        b.append("Cada uno tiene en CUSTODIA otro folio con el mismo N° de documento y RUT (posible refoliado), indicado en la tabla."
-                 if refol else "No existe otro folio en custodia con el mismo N° de documento y RUT (refoliado descartado).")
+        if refol:
+            s += (" Tiene" if uno else " Cada una tiene") + " en CUSTODIA otro folio con el mismo N° de documento y RUT (posible refoliado), indicado en la tabla."
+        else:
+            s += " No existe otro folio en custodia con el mismo N° de documento y RUT (refoliado descartado)."
     if clase != 6:
-        b.append("Registro de Tesorería: «%s»." % frase_normal(base))
-    return b
+        s += " Registro de Tesorería: «%s»." % e(frase_normal(base))
+    return s
 
 
 def informe(items, per_inf, per_global, corte, hoy, para=""):
-    """items: incidencias LISTAS, visibles y del arqueo per_inf. per_global = GLOBAL cargada hoy. Devuelve (asunto, html)."""
-    monto_tot = sum(float(it["r"][16] or 0) for it in items)
+    """items: incidencias LISTAS, visibles y del arqueo per_inf. per_global = GLOBAL cargada hoy. Devuelve (asunto, html).
+    El informe es de unidades (boletas por folio): no suma ni muestra montos."""
     n = len(items)
+    per_txt = periodo_texto(per_inf)
     grupos = collections.OrderedDict()
     orden = sorted(items, key=lambda it: (RANGO[it["clase"]], "1" if it["refol"] else "0", frase_normal(it["base"]),
                                           "0" + str(int(key_folio(it["r"][11]))).rjust(18, "0") if key_folio(it["r"][11]).isdigit() else "1" + key_folio(it["r"][11])))
     for it in orden:
         grupos.setdefault((RANGO[it["clase"]], it["refol"], frase_normal(it["base"])), []).append(it)
-    asunto = "Informe de incidencias del arqueo%s · %d %s · $%s" % (" de " + per_inf if per_inf else "", n, "documento" if n == 1 else "documentos", miles(monto_tot))
+    asunto = "Informe de incidencias del arqueo%s · %d %s" % (" de " + per_txt if per_inf else "", n, "boleta" if n == 1 else "boletas")
     nref = sum(1 for it in items if it["refol"])
-    h = ['<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1d2433">']
-    h.append('<table width="100%%" cellpadding="10" cellspacing="0" border="0"><tr><td bgcolor="#1F3864" style="background:#1F3864;color:#FFFFFF">'
-             '<span style="font-size:16pt;font-weight:bold">INFORME DE INCIDENCIAS DEL ARQUEO%s</span><br>'
-             '<span style="font-size:10pt">Tesorería SERVIU Metropolitano · Para: Garantías · Verificado con la BASE GLOBAL al %s · Emitido el %s</span></td></tr></table>'
-             % (e(" · " + per_inf.upper()) if per_inf else "", corte, hoy))
-    h.append('<h3 style="color:#1F3864;margin:16px 0 4px">1. Resumen</h3>')
-    h.append('<p style="margin:0 0 8px">Estimados: en el arqueo físico%s, contrastado con la BASE GLOBAL de Contabilidad, quedaron '
-             '<b>%d %s con incidencia</b> por un total de <b>$%s</b>. Más abajo se indica, por situación, qué se verificó y qué se solicita a Garantías.%s</p>'
-             % ((" de <b>%s</b>" % e(per_inf)) if per_inf else "", n, "documento" if n == 1 else "documentos", miles(monto_tot),
-                (" De ellos, <b>%d</b> tienen en CUSTODIA otro folio con el mismo N° de documento y RUT (posible refoliado)." % nref) if nref else ""))
-    h.append('<table border="1" cellpadding="5" cellspacing="0" width="100%%" style="border-collapse:collapse;font-size:10pt;border:1px solid #8a94a8">'
-             '<tr><th %s align="left">Situación</th><th %s>Documentos</th><th %s>Monto en pesos</th><th %s align="left">Qué se solicita a Garantías</th></tr>' % (TH, TH, TH, TH))
+    h = ['<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#222222">']
+    h.append('<p style="margin:0 0 2px;font-size:14pt;font-weight:bold;color:#1F3864">Informe de incidencias del arqueo%s</p>' % (" de " + e(per_txt) if per_inf else ""))
+    h.append('<p style="margin:0 0 12px;padding-bottom:6px;font-size:10pt;color:#595959;border-bottom:1px solid #1F3864">Tesorería SERVIU Metropolitano · Emitido el %s</p>' % hoy)
+    h.append('<p style="margin:0 0 8px">Estimados:</p>')
+    h.append('<p style="margin:0 0 8px">Junto con saludar, informamos las boletas con incidencia detectadas en el arqueo físico%s, contrastado con la BASE GLOBAL de la Sección Boleta de Garantía%s. '
+             'En total son %d %s%s. A continuación se indica, por situación, qué se verificó y qué se solicita a Garantías.</p>'
+             % ((" de " + e(per_txt)) if per_inf else "", (" (corte al %s)" % corte) if corte else "", n, "boleta" if n == 1 else "boletas",
+                (", %d de ellas con posible refoliado (otro folio en CUSTODIA con el mismo N° de documento y RUT)" % nref) if nref else ""))
+    h.append('<p style="margin:10px 0 4px;font-weight:bold;color:#1F3864">1. Resumen</p>')
+    h.append('<table cellpadding="0" cellspacing="0" width="100%%" style="border-collapse:collapse;font-size:10pt">'
+             '<tr><th %s align="left">Situación</th><th %s align="center">Boletas</th><th %s align="left">Qué se solicita a Garantías</th></tr>' % (TH, TH, TH))
     for (rk, refol, sit), lst in grupos.items():
-        it0 = lst[0]
         nombre = sit + (" · con posible refoliado" if refol else "")
-        h.append('<tr valign="top"><td>%s</td><td align="right">%d</td><td align="right">$%s</td><td>%s</td></tr>'
-                 % (e(nombre), len(lst), miles(sum(float(x["r"][16] or 0) for x in lst)), e(it0["solic"])))
-    h.append('<tr><td><b>Total</b></td><td align="right"><b>%d</b></td><td align="right"><b>$%s</b></td><td></td></tr></table>' % (n, miles(monto_tot)))
-    h.append('<h3 style="color:#1F3864;margin:18px 0 4px">2. Detalle por situación</h3>')
+        h.append('<tr valign="top"><td %s>%s</td><td %s align="center">%d</td><td %s>%s</td></tr>' % (TD, e(nombre), TD, len(lst), TD, e(lst[0]["solic"])))
+    h.append('<tr><td %s><b>Total</b></td><td %s align="center"><b>%d</b></td><td %s></td></tr></table>' % (TD, TD, n, TD))
+    h.append('<p style="margin:16px 0 4px;font-weight:bold;color:#1F3864">2. Detalle por situación</p>')
     for i, ((rk, refol, sit), lst) in enumerate(grupos.items(), 1):
         it0 = lst[0]
         nombre = sit + (" · con posible refoliado" if refol else "")
-        h.append('<h4 style="color:#1F3864;margin:12px 0 2px">2.%d  %s — %d %s · $%s</h4>' % (
-            i, e(nombre), len(lst), "documento" if len(lst) == 1 else "documentos", miles(sum(float(x["r"][16] or 0) for x in lst))))
-        h.append('<p style="margin:2px 0"><b>Qué se verificó</b></p><ul style="margin:0 0 4px">%s</ul>' % "".join("<li>%s</li>" % e(b) for b in verificado(it0["clase"], refol, per_global, it0["base"], per_inf)))
-        h.append('<p style="margin:2px 0 6px"><b>Qué se solicita:</b> %s</p>' % e(it0["solic"]))
-        h.append('<table border="1" cellpadding="4" cellspacing="0" width="100%%" style="border-collapse:collapse;font-size:9pt;border:1px solid #8a94a8">'
-                 '<tr><th %s>N°</th><th %s>Folio</th><th %s>T</th><th %s align="left">Docto.</th><th %s align="left">Emisor</th><th %s align="left">Deudor garantía</th>'
-                 '<th %s>F. término</th><th %s>Monto en pesos</th><th %s align="left">Antecedentes del documento</th></tr>' % ((TH,) * 9))
+        h.append('<p style="margin:10px 0 3px"><b>2.%d  %s</b> · %d %s</p>' % (i, e(nombre), len(lst), "boleta" if len(lst) == 1 else "boletas"))
+        h.append('<p style="margin:0 0 3px"><i>Verificación:</i> %s</p>' % verificado(it0["clase"], refol, per_global, it0["base"], per_inf, len(lst)))
+        h.append('<p style="margin:0 0 6px"><i>Solicitud:</i> %s</p>' % e(it0["solic"]))
+        h.append('<table cellpadding="0" cellspacing="0" width="100%%" style="border-collapse:collapse;font-size:9pt">'
+                 '<tr><th %s align="center">N°</th><th %s align="center">Folio</th><th %s align="center">T</th><th %s align="left">Docto.</th><th %s align="left">Emisor</th>'
+                 '<th %s align="left">Deudor garantía</th><th %s align="center">F. término</th><th %s align="left">Antecedentes</th></tr>' % ((TH,) * 8))
         for j, it in enumerate(lst, 1):
             r = it["r"]
             ant = []
-            if it["clase"] == 5:                              # SIN DETALLE: el fundamento lo escribió la persona en la columna V
-                ant.append("Fundamento: %s" % it["fund"])
             if it["refol"]:
                 ant.append("En CUSTODIA: %s." % it["texto_refol"])
             if it["resto"]:
@@ -291,13 +283,16 @@ def informe(items, per_inf, per_global, corte, hoy, para=""):
             if it["solic"] != it0["solic"]:
                 ant.append("Solicitud específica: %s" % it["solic"])
             ft = r[8]
-            h.append('<tr valign="top"><td align="center">%d</td><td align="center"><b>%s</b></td><td align="center">%s</td><td>%s</td><td>%s</td><td>%s</td><td align="center" nowrap>%s</td><td align="right">$%s</td><td>%s</td></tr>'
-                     % (j, e(txt(r[11])), e(txt(r[1])), e(txt(r[2])), e(txt(r[3])), e(txt(r[6])), ft.strftime("%d-%m-%Y") if isinstance(ft, dt.datetime) else "",
-                        miles(float(r[16] or 0)), e(" ".join(ant)) if ant else "—"))
+            h.append('<tr valign="top"><td %s align="center">%d</td><td %s align="center"><b>%s</b></td><td %s align="center">%s</td><td %s>%s</td><td %s>%s</td><td %s>%s</td>'
+                     '<td %s align="center" nowrap>%s</td><td %s>%s</td></tr>'
+                     % (TD, j, TD, e(txt(r[11])), TD, e(txt(r[1])), TD, e(txt(r[2])), TD, e(txt(r[3])), TD, e(txt(r[6])), TD,
+                        ft.strftime("%d-%m-%Y") if isinstance(ft, dt.datetime) else "", TD, e(" ".join(ant)) if ant else "—"))
         h.append("</table>")
-    h.append('<h3 style="color:#1F3864;margin:18px 0 4px">3. Respuesta</h3><p style="margin:0">Solicitamos responder por folio, indicando fecha y antecedente de respaldo. '
-             'El detalle completo de cada documento (con su fundamento) va en el Excel adjunto.</p><p>Saludos cordiales,<br>Tesorería SERVIU Metropolitano</p></div>')
+    h.append('<p style="margin:16px 0 4px;font-weight:bold;color:#1F3864">3. Respuesta solicitada</p><p style="margin:0 0 10px">'
+             'Agradeceremos responder por folio, indicando fecha y antecedente de respaldo. El detalle de cada boleta, con su fundamento, va en el Excel adjunto.</p>'
+             '<p style="margin:0">Saludos cordiales,<br>Tesorería SERVIU Metropolitano</p></div>')
     return asunto, "\n".join(h)
+
 
 
 MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
@@ -330,8 +325,8 @@ if __name__ == "__main__":
     periodo = sys.argv[4] if len(sys.argv) > 4 else "Noviembre 2026"      # BASE GLOBAL cargada hoy (la del mes que se está arqueando)
     corte = sys.argv[5] if len(sys.argv) > 5 else "30-11-2026"
     os.makedirs(salida, exist_ok=True)
-    cust, inc, pdev, hist, g, manual = cargar(libro, glob)
-    calc = calcular(cust, inc, pdev, hist, g, periodo, manual)
+    cust, inc, pdev, hist, g = cargar(libro, glob)
+    calc = calcular(cust, inc, pdev, hist, g, periodo)
     vig = [d for d in calc if d["vigente"]]
     listas = [d for d in vig if estado_x(d) == "LISTA"]
     per_inf, items, otros = elegir_para_informe(listas)

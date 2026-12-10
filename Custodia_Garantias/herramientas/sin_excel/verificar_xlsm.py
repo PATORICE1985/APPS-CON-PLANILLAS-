@@ -177,12 +177,18 @@ chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIA
 chk(all(re.search(r"^Public Sub %s\(\)" % m_, fuente_bas, re.M) for m_ in ("ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias"))
     and "If ws.Name = H_INC And nCols < NC_INC_EXT Then nCols = NC_INC_EXT" in fuente_bas and "SendKeys" not in fuente_bas and ".Send" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas).replace("SendUserFile", ""),
     "módulo: las 4 macros de INCIDENCIAS PARA GARANTÍAS existen, el filtro de INCIDENCIAS cubre A:Z y ninguna macro ENVÍA el correo (solo deja el borrador)")
-# --- v6.5.1: la SIN DETALLE ya no manda a editar la columna R (protegida): la persona escribe V y W; un "." no cuenta como texto
+# --- v6.5.1: el informe a Garantías es por unidades (sin montos), habla de la «Sección Boleta de Garantía» y la SIN DETALLE se trata como «no ha ingresado»
 _com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
-chk("completa la columna Incidencia" not in fuente_bas and "(R)" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas).split("Private Sub AplicarRevision")[1].split("End Sub")[0]
-    and "escribe tú el Fundamento (V) y la Solicitud (W)" in fuente_bas and "Private Const MIN_TEXTO_INC As Long = 15" in fuente_bas
-    and "Private Function TextoVacio(" in fuente_bas and "AplicarRevision inc, nI, clase, falta," in fuente_bas,
-    "módulo: las SIN DETALLE piden escribir V y W (no la columna R, que está protegida) y un '.' cuenta como vacío")
+_ini = _com.index("Private Function SolicitudBase"); _fin = _com.index("Public Sub MarcarEnviadaGarantias")
+_blq = _com[_ini:_fin]                                            # desde SolicitudBase hasta la macro que arma el correo
+_cor = _com.split("Public Sub PrepararCorreoGarantias")[1].split("End Sub")[0]
+chk("FmtMiles" not in _cor and "C_MONTO" not in _cor and "Monto" not in _cor and "montoTot" not in _cor and not re.search(r'\$"|"\$', _cor),
+    "módulo: el correo a Garantías no suma ni muestra montos (ni en el asunto, ni en las tablas, ni en el Excel adjunto)")
+chk("Contabilidad" not in _blq and _blq.count("Sección Boleta de Garantía") >= 4,
+    "módulo: los textos del informe dicen «Sección Boleta de Garantía» y no «Contabilidad»")
+chk("sinDet = (clase(r) = 5)" in _com and 'baseT(r) = "NO HA INGRESADO A TESORERIA"' in _com and "completa la columna Incidencia" not in fuente_bas
+    and "escribe tú el Fundamento" not in fuente_bas and "Private Const MIN_TEXTO_INC As Long = 15" in fuente_bas and "Private Function TextoVacio(" in fuente_bas,
+    "módulo: la SIN DETALLE se informa como «no ha ingresado a Tesorería» (ya no manda a editar la columna R, protegida) y un '.' cuenta como texto vacío")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 

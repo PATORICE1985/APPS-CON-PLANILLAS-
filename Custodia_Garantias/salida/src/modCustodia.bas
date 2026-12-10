@@ -1164,7 +1164,7 @@ End Function
 
 ' Clase de la incidencia según el texto del detalle (para elegir la solicitud). 0 = otro texto
 '   1 no ha ingresado a Tesorería · 2 endosada para devolución · 3 hecha efectiva · 4 clasificación mal en la GLOBAL
-'   5 sin detalle (no se puede argumentar) · 6 no ubicado en el arqueo (sin motivo escrito)
+'   5 sin detalle (CalcularIncidencias la trata como 1: no ha ingresado a Tesorería) · 6 no ubicado en el arqueo (sin motivo escrito)
 Private Function ClaseIncidencia(ByVal baseTxt As String) As Long
     Dim s As String
     s = UCase$(Trim$(baseTxt))
@@ -1212,7 +1212,7 @@ Private Function FraseNormal(ByVal s As String) As String
     For i = 1 To Len(s) - 2
         If Mid$(s, i, 2) = ". " Then s = Left$(s, i + 1) & UCase$(Mid$(s, i + 2, 1)) & Mid$(s, i + 3)
     Next i
-    s = Replace(s, "tesoreria", "tesorería")
+    s = Replace(s, "tesoreria", "Tesorería")
     s = Replace(s, "informacion", "información")
     s = Replace(s, "devolucion", "devolución")
     s = Replace(s, " global ", " GLOBAL ")
@@ -1225,31 +1225,43 @@ Private Function SolicitudBase(ByVal clase As Long, ByVal hayRefoliado As Boolea
     Select Case clase
         Case 1, 6
             If hayRefoliado Then
-                SolicitudBase = "Confirmar si el folio informado y el folio que está en CUSTODIA corresponden al mismo documento (cambio de folio), para dar de baja el que corresponda."
+                SolicitudBase = "Confirmar si el folio informado y el folio que está en CUSTODIA corresponden a la misma boleta (cambio de folio), para dar de baja el que corresponda."
             Else
-                SolicitudBase = "Confirmar si Garantías recibió este documento y, de ser así, indicar fecha y destino (entrega a Tesorería, devolución u otro). Si no fue recibido, regularizar su estado con Contabilidad."
+                SolicitudBase = "Confirmar si Garantías recibió esta boleta y, de ser así, indicar fecha y destino (entrega a Tesorería, devolución u otro). Si no fue recibida, regularizar su estado con la Sección Boleta de Garantía."
             End If
         Case 2
-            SolicitudBase = "Regularizar con Contabilidad el estado del documento en la GLOBAL, de modo que coincida con el registro de Tesorería (endosada para devolución)."
+            SolicitudBase = "Regularizar con la Sección Boleta de Garantía el estado de la boleta en la BASE GLOBAL, de modo que coincida con el registro de Tesorería (endosada para devolución)."
         Case 3
-            SolicitudBase = "Confirmar el cobro (fecha y documento de respaldo) y regularizar con Contabilidad su baja en la GLOBAL."
+            SolicitudBase = "Confirmar el cobro (fecha y documento de respaldo) y regularizar con la Sección Boleta de Garantía su baja en la BASE GLOBAL."
         Case 4
-            SolicitudBase = "Corregir con Contabilidad la clasificación del documento en la GLOBAL, según el registro de Tesorería."
-        Case 5
-            SolicitudBase = ""                                   ' SIN DETALLE: la Solicitud la escribe la persona (columna W)
+            SolicitudBase = "Corregir con la Sección Boleta de Garantía la clasificación de la boleta en la BASE GLOBAL, según el registro de Tesorería."
         Case Else
             SolicitudBase = "Revisar el caso e informar a Tesorería su estado, para regularizarlo."
     End Select
 End Function
 
-' Fundamento de un documento: solo hechos que el libro puede comprobar (GLOBAL, CUSTODIA, PARA DEVOLUCIÓN, HISTORIAL BAJAS, refoliado)
+' "Octubre 2026" -> "octubre de 2026" (para los textos del informe; si no tiene esa forma, se deja igual)
+Private Function PeriodoTexto(ByVal per As String) As String
+    Dim p As Long
+    per = Trim$(per)
+    p = InStr(per, " ")
+    If p > 1 Then
+        If IsNumeric(Mid$(per, p + 1)) Then
+            PeriodoTexto = LCase$(Left$(per, p - 1)) & " de " & Mid$(per, p + 1)
+            Exit Function
+        End If
+    End If
+    PeriodoTexto = per
+End Function
+
+' Fundamento de una boleta: solo hechos que el libro puede comprobar (GLOBAL, CUSTODIA, PARA DEVOLUCIÓN, HISTORIAL BAJAS, refoliado).
+' sinDetalle = la incidencia se registró sin texto: se informa como «no ha ingresado» (es el mismo caso) sin citar un texto que no existe.
 Private Function FundamentoTexto(ByVal folio As String, ByVal clase As Long, ByVal baseTxt As String, ByVal resto As String, _
-                                 ByVal perGlobal As String, ByVal perDet As String, ByVal perRev As String, ByVal textoRefol As String) As String
+                                 ByVal perGlobal As String, ByVal perDet As String, ByVal perRev As String, ByVal textoRefol As String, ByVal sinDetalle As Boolean) As String
     Dim s As String
-    If clase = 5 Then Exit Function
-    s = "A la fecha, la BASE GLOBAL de Contabilidad" & IIf(perGlobal <> "", " (" & perGlobal & ")", "") & " informa el folio " & folio & " como documento vigente."
+    s = "A la fecha, la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(perGlobal <> "", " (" & PeriodoTexto(perGlobal) & ")", "") & " informa el folio " & folio & " como boleta vigente."
     If clase = 1 Or clase = 6 Then
-        s = s & " En el arqueo físico" & IIf(perRev <> "", " de " & perRev, "") & " no fue ubicado en las cajas de Tesorería."
+        s = s & " En el arqueo físico" & IIf(perRev <> "", " de " & PeriodoTexto(perRev), "") & " no fue ubicada en las cajas de Tesorería."
     End If
     s = s & " Revisado en los controles de Tesorería, no figura en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS"
     If textoRefol <> "" Then
@@ -1257,38 +1269,40 @@ Private Function FundamentoTexto(ByVal folio As String, ByVal clase As Long, ByV
     Else
         s = s & ", y no existe otro folio en custodia con el mismo N° de documento y RUT (refoliado descartado)."
     End If
-    If clase <> 6 Then
-        s = s & " Incidencia registrada" & IIf(perDet <> "", " desde " & perDet, "") & ": «" & FraseNormal(baseTxt) & "»."
+    If clase <> 6 And Not sinDetalle Then
+        s = s & " Incidencia registrada" & IIf(perDet <> "", " desde " & PeriodoTexto(perDet), "") & ": «" & FraseNormal(baseTxt) & "»."
     ElseIf perDet <> "" Then
-        s = s & " Incidencia registrada desde " & perDet & "."
+        s = s & " Incidencia registrada desde " & PeriodoTexto(perDet) & "."
     End If
     If resto <> "" Then s = s & " Observaciones de arqueos: " & resto & "."
     FundamentoTexto = s
 End Function
 
-' "Qué se verificó" de una sección del informe (lista HTML)
-Private Function VerificadoHtml(ByVal clase As Long, ByVal conRefol As Boolean, ByVal perGlobal As String, ByVal baseTxt As String, ByVal perArqueo As String) As String
-    Dim s As String
-    s = "<ul style=""margin:0 0 4px"">"
-    If clase = 1 Or clase = 6 Then s = s & "<li>En el arqueo físico" & IIf(perArqueo <> "", " de " & HtmlEsc(perArqueo), "") & " no fueron ubicados en las cajas de Tesorería.</li>"
-    s = s & "<li>Al emitir este informe, la BASE GLOBAL de Contabilidad" & IIf(perGlobal <> "", " (" & HtmlEsc(perGlobal) & ")", "") & " los informa como documentos vigentes.</li>"
-    s = s & "<li>No figuran en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS de Tesorería.</li>"
+' "Verificación" de una sección del informe: un párrafo corrido (HTML). n = cuántas boletas tiene la sección
+Private Function VerificadoHtml(ByVal clase As Long, ByVal conRefol As Boolean, ByVal perGlobal As String, ByVal baseTxt As String, ByVal perArqueo As String, ByVal n As Long) As String
+    Dim s As String, uno As Boolean
+    uno = (n = 1)
+    If clase = 1 Or clase = 6 Then
+        s = "En el arqueo físico" & IIf(perArqueo <> "", " de " & HtmlEsc(PeriodoTexto(perArqueo)), "") & IIf(uno, " esta boleta no fue ubicada", " estas boletas no fueron ubicadas") & " en las cajas de Tesorería. "
+    End If
+    s = s & "Al emitir este informe, la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(perGlobal <> "", " (" & HtmlEsc(PeriodoTexto(perGlobal)) & ")", "") & _
+        IIf(uno, " la mantiene vigente", " las mantiene vigentes") & " y " & IIf(uno, "no figura", "no figuran") & " en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS de Tesorería."
     If clase = 1 Or clase = 6 Then
         If conRefol Then
-            s = s & "<li>Cada uno tiene en CUSTODIA otro folio con el mismo N° de documento y RUT (posible refoliado), indicado en la tabla.</li>"
+            s = s & IIf(uno, " Tiene", " Cada una tiene") & " en CUSTODIA otro folio con el mismo N° de documento y RUT (posible refoliado), indicado en la tabla."
         Else
-            s = s & "<li>No existe otro folio en custodia con el mismo N° de documento y RUT (refoliado descartado).</li>"
+            s = s & " No existe otro folio en custodia con el mismo N° de documento y RUT (refoliado descartado)."
         End If
     End If
-    If clase <> 6 Then s = s & "<li>Registro de Tesorería: «" & HtmlEsc(FraseNormal(baseTxt)) & "».</li>"
-    VerificadoHtml = s & "</ul>"
+    If clase <> 6 Then s = s & " Registro de Tesorería: «" & HtmlEsc(FraseNormal(baseTxt)) & "»."
+    VerificadoHtml = s
 End Function
 
 ' Calcula, para cada fila de INCIDENCIAS, su clase, fundamento y solicitud propuestos, si hay posible refoliado y si
 ' está LISTA o qué FALTA. Solo lee las hojas; no escribe nada. nI = 0 si no hay incidencias.
 Private Sub CalcularIncidencias(ByRef inc As Variant, ByRef nI As Long, ByRef fund() As String, ByRef solic() As String, ByRef falta() As String, _
                                 ByRef refol() As Boolean, ByRef clase() As Long, ByRef refolTxt() As String, ByRef resto() As String, ByRef baseT() As String)
-    Dim wsC As Worksheet, c As Variant, r As Long, k As String, kd As String, perGlobal As String, det As String, p As Long, nC As Long
+    Dim wsC As Worksheet, c As Variant, r As Long, k As String, kd As String, perGlobal As String, det As String, p As Long, nC As Long, sinDet As Boolean
     Dim dG As Object, dC As Object, dP As Object, dH As Object, dCDoc As Object, dCDocN As Object
 
     Set wsC = Hoja(H_CUST)
@@ -1324,6 +1338,11 @@ Private Sub CalcularIncidencias(ByRef inc As Variant, ByRef nI As Long, ByRef fu
                 baseT(r) = det: resto(r) = ""
             End If
             clase(r) = ClaseIncidencia(baseT(r))
+            sinDet = (clase(r) = 5)
+            If sinDet Then                                        ' SIN DETALLE: para Tesorería es el mismo caso que «no ha ingresado a Tesorería»
+                clase(r) = 1
+                baseT(r) = "NO HA INGRESADO A TESORERIA"
+            End If
             kd = KeyDoc(inc(r, C_DOCTO), inc(r, C_RUT))
             If kd <> "" Then
                 If dCDoc.Exists(kd) Then
@@ -1331,7 +1350,7 @@ Private Sub CalcularIncidencias(ByRef inc As Variant, ByRef nI As Long, ByRef fu
                 End If
             End If
             refol(r) = (refolTxt(r) <> "")
-            fund(r) = FundamentoTexto(Txt(inc(r, C_FOLIO)), clase(r), baseT(r), resto(r), perGlobal, Txt(inc(r, C_INC_PERDET)), Txt(inc(r, C_INC_PERREV)), refolTxt(r))
+            fund(r) = FundamentoTexto(Txt(inc(r, C_FOLIO)), clase(r), baseT(r), resto(r), perGlobal, Txt(inc(r, C_INC_PERDET)), Txt(inc(r, C_INC_PERREV)), refolTxt(r), sinDet)
             solic(r) = SolicitudBase(clase(r), refol(r))
             If k = "" Then
                 falta(r) = "FALTA: la fila no tiene folio"
@@ -1369,9 +1388,8 @@ Private Function TextoVacio(ByVal s As String) As Boolean
     TextoVacio = (Len(Trim$(s)) < MIN_TEXTO_INC)
 End Function
 
-' Escribe la columna X (LISTA / FALTA: ...) en las VIGENTES según lo calculado y lo que hay hoy en Fundamento y Solicitud.
-' Las SIN DETALLE (clase 5) no se pueden armar solas: la persona escribe el Fundamento (V) y la Solicitud (W), y con eso quedan LISTAS.
-Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef clase() As Long, ByRef falta() As String, ByVal mostrar As Boolean, _
+' Escribe la columna X (LISTA / FALTA: ...) en las VIGENTES según lo calculado y lo que hay hoy en Fundamento y Solicitud
+Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef falta() As String, ByVal mostrar As Boolean, _
                             ByRef nListas As Long, ByRef nFalta As Long, ByRef detMotivos As String)
     Dim wsI As Worksheet, actual As Variant, vX() As Variant, r As Long, k As Long, motivo As String
 
@@ -1384,15 +1402,7 @@ Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef clase(
         If UCase$(Txt(inc(r, C_INC_ESTADO))) = "VIGENTE" Then
             motivo = falta(r)
             If motivo = "" Then
-                If clase(r) = 5 Then
-                    If TextoVacio(Txt(actual(r, 1))) And TextoVacio(Txt(actual(r, 2))) Then
-                        motivo = "FALTA: sin detalle; escribe tú el Fundamento (V) y la Solicitud (W)"
-                    ElseIf TextoVacio(Txt(actual(r, 1))) Then
-                        motivo = "FALTA: sin detalle; escribe tú el Fundamento (columna V)"
-                    ElseIf TextoVacio(Txt(actual(r, 2))) Then
-                        motivo = "FALTA: sin detalle; escribe tú la Solicitud (columna W)"
-                    End If
-                ElseIf TextoVacio(Txt(actual(r, 1))) Then
+                If TextoVacio(Txt(actual(r, 1))) Then
                     motivo = "FALTA: presiona ARMAR FUNDAMENTOS"
                 ElseIf TextoVacio(Txt(actual(r, 2))) Then
                     motivo = "FALTA: escribe la Solicitud a Garantías (columna W)"
@@ -1578,9 +1588,7 @@ Public Sub ArmarFundamentos()
     For r = 1 To nI
         If UCase$(Txt(inc(r, C_INC_ESTADO))) = "VIGENTE" Then
             nVig = nVig + 1
-            If clase(r) <> 5 Then
-                If Not TextoVacio(Txt(actual(r, 1))) Or Not TextoVacio(Txt(actual(r, 2))) Then nPrev = nPrev + 1
-            End If
+            If Not TextoVacio(Txt(actual(r, 1))) Or Not TextoVacio(Txt(actual(r, 2))) Then nPrev = nPrev + 1
         End If
     Next r
     If nVig = 0 Then
@@ -1602,7 +1610,7 @@ Public Sub ArmarFundamentos()
     For r = 1 To nI
         vF(r, 1) = actual(r, 1): vS(r, 1) = actual(r, 2)
         If UCase$(Txt(inc(r, C_INC_ESTADO))) = "VIGENTE" Then
-            If reemplazar Or TextoVacio(Txt(actual(r, 1))) Then       ' las SIN DETALLE traen fund/solic vacíos: lo que escribió la persona no se toca
+            If reemplazar Or TextoVacio(Txt(actual(r, 1))) Then       ' un texto de menos de 15 letras (por ejemplo un ".") cuenta como vacío
                 If fund(r) <> "" Then vF(r, 1) = TextoSeguro(fund(r)): nEsc = nEsc + 1
             End If
             If reemplazar Or TextoVacio(Txt(actual(r, 2))) Then
@@ -1619,7 +1627,7 @@ Public Sub ArmarFundamentos()
     Proteger wsI
 
     etapa = "revisando qué falta"
-    AplicarRevision inc, nI, clase, falta, False, nListas, nFalta, detMotivos
+    AplicarRevision inc, nI, falta, False, nListas, nFalta, detMotivos
     Msj "Fundamentos armados." & vbCrLf & vbCrLf & _
         "   • Incidencias VIGENTES: " & nVig & vbCrLf & _
         "   • Fundamentos escritos o actualizados: " & nEsc & vbCrLf & _
@@ -1652,7 +1660,7 @@ Public Sub RevisarIncidencias()
         Msj "No hay incidencias para revisar.", vbInformation, TIT
         Exit Sub
     End If
-    AplicarRevision inc, nI, clase, falta, True, nListas, nFalta, detMotivos
+    AplicarRevision inc, nI, falta, True, nListas, nFalta, detMotivos
     Exit Sub
 Fallo:
     On Error Resume Next
@@ -1756,7 +1764,7 @@ Private Function ElegirParaInforme(ByRef inc As Variant, ByRef actual As Variant
         End If
         If Not (usarUltimo And per(k) = gUltPeriodoInforme) And Not gModoPrueba Then
             For i = 1 To nP
-                lista = lista & "   " & i & " = " & IIf(per(i) = "", "(sin período)", per(i)) & "   (" & cnt(i) & IIf(cnt(i) = 1, " documento)", " documentos)") & vbCrLf
+                lista = lista & "   " & i & " = " & IIf(per(i) = "", "(sin período)", per(i)) & "   (" & cnt(i) & IIf(cnt(i) = 1, " boleta)", " boletas)") & vbCrLf
             Next i
             v = InputBox("Hay incidencias LISTAS de más de un arqueo:" & vbCrLf & vbCrLf & lista & vbCrLf & _
                          "Cada informe se prepara por arqueo. ¿De cuál es? Escribe el número.", "Incidencias para Garantías", "1")
@@ -1790,8 +1798,8 @@ End Function
 Public Sub PrepararCorreoGarantias()
     Dim wsI As Worksheet, inc As Variant, nI As Long, r As Long, i As Long, g As Long, n As Long, nFaltan As Long, nYa As Long, nRef As Long
     Dim fund() As String, solic() As String, falta() As String, refol() As Boolean, clase() As Long, refolTxt() As String, resto() As String, baseT() As String
-    Dim vis() As Boolean, actual As Variant, sel() As Long, clave() As String, ord() As Long, sit As String, monto As Double, montoTot As Double
-    Dim gIni() As Long, gFin() As Long, gMonto() As Double, nG As Long, claveAnt As String, grp() As String
+    Dim vis() As Boolean, actual As Variant, sel() As Long, clave() As String, ord() As Long, sit As String, perTxt As String, bd As String, td As String, cant As Long
+    Dim gIni() As Long, gFin() As Long, nG As Long, claveAnt As String, grp() As String
     Dim periodo As String, perInf As String, nOtros As Long, para As String, ruta As String, asunto As String, html As String, th As String, ant As String, ft As Double, ok As Boolean
     Dim etapa As String, numErr As Long, msgErr As String, nListas As Long, nFalta As Long, detMotivos As String, v As Variant, hayOutlook As Boolean
     Dim ol As Object, mi As Object, wbX As Workbook, wsX As Worksheet, datos() As Variant, cab As Variant, anchos As Variant, k As Long, nm As String
@@ -1811,7 +1819,7 @@ Public Sub PrepararCorreoGarantias()
         Msj "No hay incidencias.", vbInformation, TIT
         Exit Sub
     End If
-    AplicarRevision inc, nI, clase, falta, False, nListas, nFalta, detMotivos
+    AplicarRevision inc, nI, falta, False, nListas, nFalta, detMotivos
     actual = wsI.Cells(FILA_INI, C_INC_FUND).Resize(nI, 5).Value2      ' V:Z como están en la hoja: Fundamento, Solicitud, Lista, Enviada, Respuesta
     FilasVisiblesInc nI, vis
 
@@ -1845,71 +1853,72 @@ Public Sub PrepararCorreoGarantias()
 
     ' --- grupos consecutivos (una sección del informe por situación)
     etapa = "armando las secciones"
-    ReDim gIni(1 To n): ReDim gFin(1 To n): ReDim gMonto(1 To n)
+    ReDim gIni(1 To n): ReDim gFin(1 To n)
     For i = 1 To n
         r = sel(ord(i))
-        monto = Num(inc(r, C_MONTO)): montoTot = montoTot + monto
         If refol(r) Then nRef = nRef + 1
         If grp(ord(i)) <> claveAnt Then
             nG = nG + 1: gIni(nG) = i: claveAnt = grp(ord(i))
         End If
-        gFin(nG) = i: gMonto(nG) = gMonto(nG) + monto
+        gFin(nG) = i
     Next i
 
+    ' --- el informe es de unidades (boletas por folio): no suma ni muestra montos
     etapa = "armando el informe"
     para = Trim$(Txt(wsI.Range(CELDA_PARA).Value2))
-    asunto = "Informe de incidencias del arqueo" & IIf(perInf <> "", " de " & perInf, "") & " · " & n & IIf(n = 1, " documento", " documentos") & " · $" & FmtMiles(montoTot)
-    th = "bgcolor=""#1F3864"" style=""background:#1F3864;color:#FFFFFF;font-weight:bold"""
-    html = "<div style=""font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1d2433"">" & _
-           "<table width=""100%"" cellpadding=""10"" cellspacing=""0"" border=""0""><tr><td bgcolor=""#1F3864"" style=""background:#1F3864;color:#FFFFFF"">" & _
-           "<span style=""font-size:16pt;font-weight:bold"">INFORME DE INCIDENCIAS DEL ARQUEO" & IIf(perInf <> "", " · " & HtmlEsc(UCase$(perInf)), "") & "</span><br>" & _
-           "<span style=""font-size:10pt"">Tesorería SERVIU Metropolitano · Para: Garantías" & IIf(FechaCorte() > 0, " · Verificado con la BASE GLOBAL al " & Format(FechaCorte(), "dd-mm-yyyy"), "") & _
-           " · Emitido el " & Format(Date, "dd-mm-yyyy") & "</span></td></tr></table>"
-    html = html & "<h3 style=""color:#1F3864;margin:16px 0 4px"">1. Resumen</h3>" & _
-           "<p style=""margin:0 0 8px"">" & CORREO_SALUDO & " en el arqueo físico" & IIf(perInf <> "", " de <b>" & HtmlEsc(perInf) & "</b>", "") & ", contrastado con la BASE GLOBAL de Contabilidad, quedaron <b>" & n & _
-           IIf(n = 1, " documento con incidencia", " documentos con incidencia") & "</b> por un total de <b>$" & FmtMiles(montoTot) & "</b>. " & _
-           "Más abajo se indica, por situación, qué se verificó y qué se solicita a Garantías." & _
-           IIf(nRef > 0, " De ellos, <b>" & nRef & "</b> tienen en CUSTODIA otro folio con el mismo N° de documento y RUT (posible refoliado).", "") & "</p>"
-    html = html & "<table border=""1"" cellpadding=""5"" cellspacing=""0"" width=""100%"" style=""border-collapse:collapse;font-size:10pt;border:1px solid #8a94a8"">" & _
-           "<tr><th " & th & " align=""left"">Situación</th><th " & th & ">Documentos</th><th " & th & ">Monto en pesos</th><th " & th & " align=""left"">Qué se solicita a Garantías</th></tr>"
+    perTxt = PeriodoTexto(perInf)
+    asunto = "Informe de incidencias del arqueo" & IIf(perInf <> "", " de " & perTxt, "") & " · " & n & IIf(n = 1, " boleta", " boletas")
+    bd = "border:1px solid #BFBFBF;padding:3px 6px;"
+    th = "bgcolor=""#F2F2F2"" style=""background:#F2F2F2;color:#222222;font-weight:bold;" & bd & """"
+    td = "style=""" & bd & """"
+    html = "<div style=""font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#222222"">" & _
+           "<p style=""margin:0 0 2px;font-size:14pt;font-weight:bold;color:#1F3864"">Informe de incidencias del arqueo" & IIf(perInf <> "", " de " & HtmlEsc(perTxt), "") & "</p>" & _
+           "<p style=""margin:0 0 12px;padding-bottom:6px;font-size:10pt;color:#595959;border-bottom:1px solid #1F3864"">Tesorería SERVIU Metropolitano · Emitido el " & Format(Date, "dd-mm-yyyy") & "</p>"
+    html = html & "<p style=""margin:0 0 8px"">" & CORREO_SALUDO & "</p>" & _
+           "<p style=""margin:0 0 8px"">Junto con saludar, informamos las boletas con incidencia detectadas en el arqueo físico" & IIf(perInf <> "", " de " & HtmlEsc(perTxt), "") & _
+           ", contrastado con la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(FechaCorte() > 0, " (corte al " & Format(FechaCorte(), "dd-mm-yyyy") & ")", "") & ". " & _
+           "En total son " & n & IIf(n = 1, " boleta", " boletas") & IIf(nRef > 0, ", " & nRef & " de ellas con posible refoliado (otro folio en CUSTODIA con el mismo N° de documento y RUT)", "") & ". " & _
+           "A continuación se indica, por situación, qué se verificó y qué se solicita a Garantías.</p>"
+    html = html & "<p style=""margin:10px 0 4px;font-weight:bold;color:#1F3864"">1. Resumen</p>" & _
+           "<table cellpadding=""0"" cellspacing=""0"" width=""100%"" style=""border-collapse:collapse;font-size:10pt"">" & _
+           "<tr><th " & th & " align=""left"">Situación</th><th " & th & " align=""center"">Boletas</th><th " & th & " align=""left"">Qué se solicita a Garantías</th></tr>"
     For g = 1 To nG
         r = sel(ord(gIni(g)))
         nm = FraseNormal(baseT(r)) & IIf(refol(r), " · con posible refoliado", "")
-        html = html & "<tr valign=""top""><td>" & HtmlEsc(nm) & "</td><td align=""right"">" & (gFin(g) - gIni(g) + 1) & "</td><td align=""right"">$" & FmtMiles(gMonto(g)) & _
-               "</td><td>" & HtmlEsc(Txt(actual(r, 2))) & "</td></tr>"
+        html = html & "<tr valign=""top""><td " & td & ">" & HtmlEsc(nm) & "</td><td " & td & " align=""center"">" & (gFin(g) - gIni(g) + 1) & "</td><td " & td & ">" & HtmlEsc(Txt(actual(r, 2))) & "</td></tr>"
     Next g
-    html = html & "<tr><td><b>Total</b></td><td align=""right""><b>" & n & "</b></td><td align=""right""><b>$" & FmtMiles(montoTot) & "</b></td><td></td></tr></table>"
-    html = html & "<h3 style=""color:#1F3864;margin:18px 0 4px"">2. Detalle por situación</h3>"
+    html = html & "<tr><td " & td & "><b>Total</b></td><td " & td & " align=""center""><b>" & n & "</b></td><td " & td & "></td></tr></table>"
+    html = html & "<p style=""margin:16px 0 4px;font-weight:bold;color:#1F3864"">2. Detalle por situación</p>"
     For g = 1 To nG
         r = sel(ord(gIni(g)))
         nm = FraseNormal(baseT(r)) & IIf(refol(r), " · con posible refoliado", "")
-        html = html & "<h4 style=""color:#1F3864;margin:12px 0 2px"">2." & g & "  " & HtmlEsc(nm) & " — " & (gFin(g) - gIni(g) + 1) & IIf(gFin(g) = gIni(g), " documento", " documentos") & " · $" & FmtMiles(gMonto(g)) & "</h4>" & _
-               "<p style=""margin:2px 0""><b>Qué se verificó</b></p>" & VerificadoHtml(clase(r), refol(r), periodo, baseT(r), perInf) & _
-               "<p style=""margin:2px 0 6px""><b>Qué se solicita:</b> " & HtmlEsc(Txt(actual(r, 2))) & "</p>" & _
-               "<table border=""1"" cellpadding=""4"" cellspacing=""0"" width=""100%"" style=""border-collapse:collapse;font-size:9pt;border:1px solid #8a94a8"">" & _
-               "<tr><th " & th & ">N°</th><th " & th & ">Folio</th><th " & th & ">T</th><th " & th & " align=""left"">Docto.</th><th " & th & " align=""left"">Emisor</th>" & _
-               "<th " & th & " align=""left"">Deudor garantía</th><th " & th & ">F. término</th><th " & th & ">Monto en pesos</th><th " & th & " align=""left"">Antecedentes del documento</th></tr>"
+        cant = gFin(g) - gIni(g) + 1
+        html = html & "<p style=""margin:10px 0 3px""><b>2." & g & "  " & HtmlEsc(nm) & "</b> · " & cant & IIf(cant = 1, " boleta", " boletas") & "</p>" & _
+               "<p style=""margin:0 0 3px""><i>Verificación:</i> " & VerificadoHtml(clase(r), refol(r), periodo, baseT(r), perInf, cant) & "</p>" & _
+               "<p style=""margin:0 0 6px""><i>Solicitud:</i> " & HtmlEsc(Txt(actual(r, 2))) & "</p>" & _
+               "<table cellpadding=""0"" cellspacing=""0"" width=""100%"" style=""border-collapse:collapse;font-size:9pt"">" & _
+               "<tr><th " & th & " align=""center"">N°</th><th " & th & " align=""center"">Folio</th><th " & th & " align=""center"">T</th><th " & th & " align=""left"">Docto.</th><th " & th & " align=""left"">Emisor</th>" & _
+               "<th " & th & " align=""left"">Deudor garantía</th><th " & th & " align=""center"">F. término</th><th " & th & " align=""left"">Antecedentes</th></tr>"
         For i = gIni(g) To gFin(g)
             k = sel(ord(i))
             ant = ""
-            If clase(k) = 5 Then ant = "Fundamento: " & Txt(actual(k, 1))          ' SIN DETALLE: lo escribió la persona en la columna V
-            If refol(k) Then ant = ant & IIf(ant <> "", " ", "") & "En CUSTODIA: " & refolTxt(k) & "."
+            If refol(k) Then ant = "En CUSTODIA: " & refolTxt(k) & "."
             If resto(k) <> "" Then ant = ant & IIf(ant <> "", " ", "") & "Obs. de arqueos: " & resto(k) & "."
             If Txt(actual(k, 2)) <> Txt(actual(r, 2)) Then ant = ant & IIf(ant <> "", " ", "") & "Solicitud específica: " & Txt(actual(k, 2))
             ft = AFecha(inc(k, C_FTERM), ok)
-            html = html & "<tr valign=""top""><td align=""center"">" & (i - gIni(g) + 1) & "</td><td align=""center""><b>" & HtmlEsc(Txt(inc(k, C_FOLIO))) & "</b></td><td align=""center"">" & HtmlEsc(Txt(inc(k, C_T))) & _
-                   "</td><td>" & HtmlEsc(Txt(inc(k, C_DOCTO))) & "</td><td>" & HtmlEsc(Txt(inc(k, 4))) & "</td><td>" & HtmlEsc(Txt(inc(k, 7))) & _
-                   "</td><td align=""center"" nowrap>" & IIf(ok, Format(ft, "dd-mm-yyyy"), "") & "</td><td align=""right"">$" & FmtMiles(Num(inc(k, C_MONTO))) & _
-                   "</td><td>" & IIf(ant <> "", HtmlEsc(ant), "—") & "</td></tr>"
+            html = html & "<tr valign=""top""><td " & td & " align=""center"">" & (i - gIni(g) + 1) & "</td><td " & td & " align=""center""><b>" & HtmlEsc(Txt(inc(k, C_FOLIO))) & "</b></td><td " & td & " align=""center"">" & HtmlEsc(Txt(inc(k, C_T))) & _
+                   "</td><td " & td & ">" & HtmlEsc(Txt(inc(k, C_DOCTO))) & "</td><td " & td & ">" & HtmlEsc(Txt(inc(k, 4))) & "</td><td " & td & ">" & HtmlEsc(Txt(inc(k, 7))) & _
+                   "</td><td " & td & " align=""center"" nowrap>" & IIf(ok, Format(ft, "dd-mm-yyyy"), "") & _
+                   "</td><td " & td & ">" & IIf(ant <> "", HtmlEsc(ant), "—") & "</td></tr>"
         Next i
         html = html & "</table>"
     Next g
-    html = html & "<h3 style=""color:#1F3864;margin:18px 0 4px"">3. Respuesta</h3><p style=""margin:0"">Solicitamos responder por folio, indicando fecha y antecedente de respaldo. " & _
-           "El detalle completo de cada documento (con su fundamento) va en el Excel adjunto.</p><p>" & CORREO_FIRMA & "</p></div>"
+    html = html & "<p style=""margin:16px 0 4px;font-weight:bold;color:#1F3864"">3. Respuesta solicitada</p><p style=""margin:0 0 10px"">" & _
+           "Agradeceremos responder por folio, indicando fecha y antecedente de respaldo. El detalle de cada boleta, con su fundamento, va en el Excel adjunto.</p><p style=""margin:0"">" & CORREO_FIRMA & "</p></div>"
 
-    ' --- Excel adjunto: un documento por fila, con su fundamento y solicitud completos
+    ' --- Excel adjunto: una boleta por fila, con su fundamento y solicitud completos (sin montos)
     etapa = "creando el Excel adjunto"
-    ReDim datos(1 To n, 1 To 12)
+    ReDim datos(1 To n, 1 To 11)
     For i = 1 To n
         k = sel(ord(i))
         ft = AFecha(inc(k, C_FTERM), ok)
@@ -1920,37 +1929,35 @@ Public Sub PrepararCorreoGarantias()
         datos(i, 5) = Txt(inc(k, 4))
         datos(i, 6) = Txt(inc(k, 7))
         datos(i, 7) = IIf(ok, Format(ft, "dd-mm-yyyy"), "")
-        datos(i, 8) = Num(inc(k, C_MONTO))
-        datos(i, 9) = FraseNormal(baseT(k))
-        datos(i, 10) = Txt(actual(k, 1))
-        datos(i, 11) = Txt(actual(k, 2))
-        datos(i, 12) = ""
+        datos(i, 8) = FraseNormal(baseT(k))
+        datos(i, 9) = Txt(actual(k, 1))
+        datos(i, 10) = Txt(actual(k, 2))
+        datos(i, 11) = ""
     Next i
     ruta = RutaCorreoGarantias(perInf)
-    cab = Array("N°", "Folio", "T", "Docto.", "Emisor", "Deudor garantía", "F. término", "Monto en pesos", "Incidencia", "Fundamento", "Solicitud a Garantías", "Respuesta de Garantías")
-    anchos = Array(6, 9, 4, 13, 22, 30, 12, 15, 26, 70, 48, 30)
+    cab = Array("N°", "Folio", "T", "Docto.", "Emisor", "Deudor garantía", "F. término", "Incidencia", "Fundamento", "Solicitud a Garantías", "Respuesta de Garantías")
+    anchos = Array(6, 9, 4, 13, 22, 30, 12, 26, 70, 48, 30)
     Acelerar True
     Set wbX = Workbooks.Add
     Set wsX = wbX.Worksheets(1)
     wsX.Name = "Incidencias"
-    For i = 0 To 11
+    For i = 0 To 10
         wsX.Cells(1, i + 1).Value2 = cab(i)
         wsX.Columns(i + 1).ColumnWidth = anchos(i)
     Next i
     For r = 1 To n
-        For i = 1 To 12
+        For i = 1 To 11
             v = datos(r, i)
             If VarType(v) = vbString Then v = TextoSeguro(CStr(v))
             wsX.Cells(r + 1, i).Value2 = v
         Next i
     Next r
-    wsX.Range("H2:H" & n + 1).NumberFormat = "#,##0"
-    With wsX.Range(wsX.Cells(1, 1), wsX.Cells(n + 1, 12))
+    With wsX.Range(wsX.Cells(1, 1), wsX.Cells(n + 1, 11))
         .Font.Name = "Calibri": .Font.Size = 9: .WrapText = True: .VerticalAlignment = xlTop
-        .Borders.LineStyle = xlContinuous: .Borders.Color = RGB(128, 128, 128)
+        .Borders.LineStyle = xlContinuous: .Borders.Color = RGB(191, 191, 191)
     End With
-    With wsX.Range(wsX.Cells(1, 1), wsX.Cells(1, 12))
-        .Font.Bold = True: .Font.Color = RGB(255, 255, 255): .Interior.Color = RGB(31, 56, 100): .HorizontalAlignment = xlCenter
+    With wsX.Range(wsX.Cells(1, 1), wsX.Cells(1, 11))
+        .Font.Bold = True: .Font.Color = RGB(34, 34, 34): .Interior.Color = RGB(242, 242, 242): .HorizontalAlignment = xlCenter
     End With
     wsX.Range("A2:C" & n + 1).HorizontalAlignment = xlCenter
     wsX.Rows("2:" & n + 1).AutoFit
@@ -1963,7 +1970,7 @@ Public Sub PrepararCorreoGarantias()
     Acelerar False
 
     If gModoPrueba Then
-        gUltimoMensaje = "Correo | n=" & n & " | arqueo=" & perInf & " | fuera=" & nFaltan & " | otros=" & nOtros & " | ya=" & nYa & " | secciones=" & nG & " | monto=" & montoTot & " | ruta=" & ruta & " | asunto=" & asunto
+        gUltimoMensaje = "Correo | n=" & n & " | arqueo=" & perInf & " | fuera=" & nFaltan & " | otros=" & nOtros & " | ya=" & nYa & " | secciones=" & nG & " | ruta=" & ruta & " | asunto=" & asunto
         Exit Sub
     End If
 
@@ -1987,7 +1994,7 @@ Public Sub PrepararCorreoGarantias()
     If hayOutlook Then
         Msj "Borrador listo en Outlook (NO se envió nada)." & vbCrLf & vbCrLf & _
             "   • Arqueo del informe: " & IIf(perInf = "", "(sin período)", perInf) & vbCrLf & _
-            "   • Documentos en el informe: " & n & vbCrLf & _
+            "   • Boletas en el informe: " & n & vbCrLf & _
             "   • Fuera por faltar algo: " & nFaltan & vbCrLf & _
             IIf(nYa > 0, "   • Ya enviadas antes (no se repiten): " & nYa & vbCrLf, "") & _
             IIf(nOtros > 0, "   • De otro arqueo (fuera de este informe): " & nOtros & vbCrLf, "") & _
