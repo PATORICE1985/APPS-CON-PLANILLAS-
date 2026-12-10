@@ -2,6 +2,22 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
+## 0. Versión 6.5.2 (en el informe a Garantías, «boletas» pasa a «documentos en garantía»)
+
+Origen: observación de Tesorería: como en la caja fuerte hay **varias tipologías (T)** de documentos, en el informe es mejor hablar de **«documentos en garantía»** y así se unifica lo que hay en la caja fuerte. Cambio de **redacción solamente** (no cambia la lógica, los datos, las hojas ni las columnas):
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| Asunto del correo | «… arqueo de octubre de 2026 · 44 boletas» | «… arqueo de octubre de 2026 · 44 documentos en garantía» |
+| Introducción | «informamos las boletas con incidencia detectadas… En total son 44 boletas.» | «informamos los documentos en garantía con incidencia detectada… En total son 44 documentos en garantía.» (con 1: «En total es 1 documento en garantía») |
+| Resumen | columna «Boletas» | columna «Documentos» |
+| Títulos de sección | «2.1 … · 40 boletas» | «2.1 … · 40 documentos en garantía» |
+| Verificación / Fundamento | «esta boleta no fue ubicada… la mantiene vigente… como boleta vigente» | «este documento no fue ubicado… lo mantiene vigente… como documento en garantía vigente» (singular/plural con concordancia en masculino) |
+| Solicitudes | «esta boleta… el estado de la boleta… la clasificación de la boleta» | «este documento… el estado del documento… la clasificación del documento» |
+| Mensajes de la macro | «Boletas en el informe» · lista de arqueos «(40 boletas)» | «Documentos en garantía en el informe» · «(40 documentos en garantía)» |
+
+**No cambia:** el nombre propio «**Sección Boleta de Garantía**», los textos de incidencia ya registrados en el arqueo (se citan tal como están) ni el resto del libro (CUSTODIA, INICIO, etc.). Verificación: `verificar_xlsm.py` con 1 comprobación nueva · analizador del módulo en 0 observaciones · `prueba_oraculo.py` (29 pruebas, con la nueva redacción).
+
 ## 0. Versión 6.5.1 (informe a Garantías por unidades, sin montos, más sobrio; la «SIN DETALLE» ya no queda en rojo)
 
 Origen: observaciones al probar el correo en Excel. Se mantiene el formato (Resumen · Detalle por situación · Respuesta), que gustó, con estos cambios:

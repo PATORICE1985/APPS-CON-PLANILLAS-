@@ -50,7 +50,7 @@ item = {"r": [10, 1, "123", "BANCO X", 76000000, 0, "DEUDOR Y", None, None, None
         "clase": 1, "base": "NO HA INGRESADO A TESORERIA", "resto": "", "falta": "", "solic": o.solicitud_base(1)}
 asunto, cuerpo = o.informe([item], "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
 chk("arqueo de octubre de 2026" in asunto and "Informe de incidencias del arqueo de octubre de 2026" in cuerpo and "arqueo físico de octubre de 2026" in cuerpo
-    and "(noviembre de 2026) la mantiene vigente" in cuerpo,
+    and "(noviembre de 2026) lo mantiene vigente" in cuerpo,
     "informe: asunto y título dicen octubre de 2026; la GLOBAL de noviembre se cita solo como verificación al emitir el informe")
 chk("noviembre" not in asunto.lower(), "informe: el asunto no menciona el mes que se está arqueando")
 
@@ -67,19 +67,19 @@ chk(sd["clase"] == 1 and sd["base"] == "NO HA INGRESADO A TESORERIA" and sd["sin
     "SIN DETALLE (y la incidencia sin texto) se tratan como «no ha ingresado a Tesorería»: clase 1")
 chk(o.estado_x(sd) == "LISTA" and o.estado_x(vacio) == "LISTA" and o.estado_x(normal) == "LISTA", "las tres salen LISTA solas: ya no hay nada que escribir a mano")
 chk(sd["solic"] == normal["solic"] and "(R)" not in o.estado_x(sd), "misma solicitud que «no ha ingresado»; ningún mensaje manda a editar la columna R")
-chk("no fue ubicada en las cajas de Tesorería" in sd["fund"] and "Incidencia registrada desde octubre de 2026." in sd["fund"] and "«" not in sd["fund"],
+chk("no fue ubicado en las cajas de Tesorería" in sd["fund"] and "Incidencia registrada desde octubre de 2026." in sd["fund"] and "«" not in sd["fund"],
     "el fundamento de la SIN DETALLE no cita un texto de incidencia que no existe")
 chk("«No ha ingresado a Tesorería»" in normal["fund"], "el fundamento de una incidencia con texto sí lo cita")
 asunto, cuerpo = o.informe([sd, normal], "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
-chk(cuerpo.count("<b>2.") == 1 and "2 boletas" in cuerpo, "informe: la SIN DETALLE queda en la MISMA sección que las «no ha ingresado» (una sola sección, 2 boletas)")
+chk(cuerpo.count("<b>2.") == 1 and "2 documentos en garantía" in cuerpo, "informe: la SIN DETALLE queda en la MISMA sección que las «no ha ingresado» (una sola sección, 2 documentos en garantía)")
 
 # --- una boleta «no ha ingresado» que tiene OTRO folio con el mismo N° de documento y RUT en CUSTODIA NO se separa como «posible refoliado»:
-#     son boletas certificadas que aún no ingresan a Tesorería y se tratan igual que las demás «no ha ingresado»
+#     son documentos en garantía certificados que aún no ingresan a Tesorería y se tratan igual que las demás «no ha ingresado»
 cust_mismo_docto = [tuple([None] * 2 + ["77"] + [None] * 1 + [76000000] + [None] * 6 + ["555"] + [None] * 8)]
 fila_a, fila_b = fila_inc("900010", "NO HA INGRESADO A TESORERIA"), fila_inc("900011", "NO HA INGRESADO A TESORERIA")
 dos = o.calcular(cust_mismo_docto, [fila_a, fila_b], [], [], {"900010", "900011"}, "Noviembre 2026")
 asu2, cue2 = o.informe(dos, "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
-chk(cue2.count("<b>2.") == 1 and "2 boletas" in cue2 and "refoliado" not in cue2.lower() and "refoliado" not in dos[0]["fund"].lower() and "refoliado" not in dos[0]["solic"].lower(),
+chk(cue2.count("<b>2.") == 1 and "2 documentos en garantía" in cue2 and "refoliado" not in cue2.lower() and "refoliado" not in dos[0]["fund"].lower() and "refoliado" not in dos[0]["solic"].lower(),
     "informe: no hay sección ni mención de «posible refoliado»; todas las «no ha ingresado» van en un solo grupo")
 chk(dos[0]["solic"] == dos[1]["solic"] == o.solicitud_base(1) and dos[0]["fund"].endswith("«No ha ingresado a Tesorería»."),
     "las «no ha ingresado» llevan el mismo fundamento y la misma solicitud, tengan o no otro folio con igual N° de documento")
@@ -92,14 +92,15 @@ asu3, cue3 = o.informe(conobs, "Octubre 2026", "Noviembre 2026", "30-11-2026", "
 chk("Antecedentes" in cue3 and "Obs. de arqueos: REITERA DESDE ARQUEOS ANTIGUOS." in cue3, "informe: si un folio trae observaciones de arqueos, aparece la columna «Antecedentes» con ese texto")
 
 # --- sin montos, sin «Contabilidad», con la Sección Boleta de Garantía y fechas en texto corrido
-chk("$" not in asunto and "$" not in cuerpo and "Monto" not in cuerpo and "1.932.560" not in cuerpo, "informe: no suma ni muestra montos (arqueo por unidades de boleta y folio)")
+chk("$" not in asunto and "$" not in cuerpo and "Monto" not in cuerpo and "1.932.560" not in cuerpo, "informe: no suma ni muestra montos (arqueo por unidades de documento en garantía y folio)")
 chk("Contabilidad" not in cuerpo and "Contabilidad" not in sd["fund"] and "Contabilidad" not in "".join(o.solicitud_base(c) for c in (0, 1, 2, 3, 4, 6)),
     "informe, fundamento y solicitudes no dicen «Contabilidad»")
 chk("Sección Boleta de Garantía" in cuerpo and "Sección Boleta de Garantía" in sd["fund"], "se habla de la «Sección Boleta de Garantía»")
-chk(asunto == "Informe de incidencias del arqueo de octubre de 2026 · 2 boletas", "asunto: «arqueo de octubre de 2026 · 2 boletas» (sin monto)")
+chk(asunto == "Informe de incidencias del arqueo de octubre de 2026 · 2 documentos en garantía", "asunto: «arqueo de octubre de 2026 · 2 documentos en garantía» (sin monto)")
 chk(o.periodo_texto("Octubre 2026") == "octubre de 2026" and o.periodo_texto("") == "" and o.periodo_texto("texto raro") == "texto raro", "periodo_texto: «Octubre 2026» -> «octubre de 2026»")
 a1, c1 = o.informe([sd], "Octubre 2026", "Noviembre 2026", "30-11-2026", "10-12-2026")
-chk("1 boleta" in a1 and "esta boleta no fue ubicada" in c1 and "la mantiene vigente" in c1, "una sola boleta: el texto va en singular")
+chk("1 documento en garantía" in a1 and "En total es 1 documento en garantía" in c1 and "este documento no fue ubicado" in c1 and "lo mantiene vigente" in c1 and "boleta" not in c1.replace("Sección Boleta de Garantía", ""),
+    "un solo documento en garantía: el texto va en singular y concuerda en masculino")
 
 # --- un «.» en el Fundamento o en la Solicitud cuenta como vacío (no deja pasar como LISTA)
 sin_ar = dict(normal)

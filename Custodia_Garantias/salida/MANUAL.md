@@ -75,8 +75,8 @@
 
 **Respaldos:** antes de cargar la GLOBAL, consolidar, dar de baja o cerrar el mes se guarda **una copia cada vez** en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). En el día a día —**registrar una salida o entregar**— se guarda **la primera copia del día** (desde que abres el libro) y esa misma sirve para los registros siguientes: copiar el libro entero (≈ 30 MB) tarda y, así, cada boleta se mueve en segundos. Si prefieres una copia en cada registro, se cambia `RESPALDO_CADA_REGISTRO` a `True` en el módulo `modCustodia`. Si el respaldo falla, **no se sigue**.
 
-## 3a. Informar las incidencias a Garantías — hoja INCIDENCIAS (v6.5 · v6.5.1)
-El informe es por **unidades de boleta (por folio)**: no suma ni muestra montos. La BASE GLOBAL se atribuye a la **Sección Boleta de Garantía**.
+## 3a. Informar las incidencias a Garantías — hoja INCIDENCIAS (v6.5 · v6.5.1 · v6.5.2)
+El informe es por **unidades (documentos en garantía, por folio)**: no suma ni muestra montos. En el informe se habla de «documentos en garantía» (hay varias tipologías T en la caja fuerte), no de «boletas». La BASE GLOBAL se atribuye a la **Sección Boleta de Garantía**.
 Cada incidencia **vigente** se informa con su **fundamento** (solo hechos que el libro comprueba) y una **solicitud**. Se trabaja de izquierda a derecha con los 4 botones de la hoja:
 1. **Escribe el correo de Garantías en la celda G4** (varios, separados por `;`). Si la dejas vacía, lo escribes en Outlook.
 2. **ARMAR FUNDAMENTOS:** llena **Fundamento (V)** y **Solicitud (W)** de cada incidencia vigente. Lo que ya está escrito **no se pisa** (si preguntas «¿rearmar todo?», responde **No** para respetar lo que editaste; **Sí** después de CONSOLIDAR si cambió algún detalle). La Solicitud es una **propuesta**: puedes reescribirla fila por fila.

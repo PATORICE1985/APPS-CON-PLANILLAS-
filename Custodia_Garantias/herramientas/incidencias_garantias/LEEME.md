@@ -1,4 +1,4 @@
-# Incidencias para Garantías (v6.5.1) — herramientas de apoyo
+# Incidencias para Garantías (v6.5.2) — herramientas de apoyo
 
 El código que usa la planilla vive en `salida/src/modCustodia.bas` (bloque «INCIDENCIAS PARA GARANTÍAS»). Esta carpeta tiene su **réplica en Python**, para comprobar las reglas y ver el informe sin abrir Excel:
 

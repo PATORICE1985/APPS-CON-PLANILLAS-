@@ -169,7 +169,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.5.1"' in fuente_bas, "el módulo es la v6.5.1 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5.2"' in fuente_bas, "el módulo es la v6.5.2 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
 _cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
 chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
@@ -186,6 +186,11 @@ chk("FmtMiles" not in _cor and "C_MONTO" not in _cor and "Monto" not in _cor and
     "módulo: el correo a Garantías no suma ni muestra montos (ni en el asunto, ni en las tablas, ni en el Excel adjunto)")
 chk("Contabilidad" not in _blq and _blq.count("Sección Boleta de Garantía") >= 4,
     "módulo: los textos del informe dicen «Sección Boleta de Garantía» y no «Contabilidad»")
+# --- v6.5.2: en el informe se habla de «documentos en garantía» (hay varias tipologías T en la caja fuerte), no de «boletas»
+_sin_sec = _blq.replace("Sección Boleta de Garantía", "")
+chk(not re.search(r"[Bb]oleta", _sin_sec) and _blq.count("documento en garantía") + _blq.count("documentos en garantía") >= 6
+    and "este documento no fue ubicado" in _blq and "lo mantiene vigente" in _blq,
+    "módulo: el informe a Garantías dice «documentos en garantía» (no «boletas») y concuerda en masculino; «Sección Boleta de Garantía» no cambia")
 chk("refolia" not in _blq.lower() and "refolia" not in _cor.lower(),
     "módulo: el informe a Garantías no separa ni menciona «posible refoliado» (las «no ha ingresado» van todas juntas)")
 chk("sinDet = (clase(r) = 5)" in _com and 'baseT(r) = "NO HA INGRESADO A TESORERIA"' in _com and "completa la columna Incidencia" not in fuente_bas

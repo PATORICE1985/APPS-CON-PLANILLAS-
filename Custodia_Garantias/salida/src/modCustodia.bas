@@ -35,7 +35,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.5.1"
+Public Const VERSION_MACRO As String = "6.5.2"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -1224,13 +1224,13 @@ End Function
 Private Function SolicitudBase(ByVal clase As Long) As String
     Select Case clase
         Case 1, 6
-            SolicitudBase = "Confirmar si Garantías recibió esta boleta y, de ser así, indicar fecha y destino (entrega a Tesorería, devolución u otro). Si no fue recibida, regularizar su estado con la Sección Boleta de Garantía."
+            SolicitudBase = "Confirmar si Garantías recibió este documento y, de ser así, indicar fecha y destino (entrega a Tesorería, devolución u otro). Si no fue recibido, regularizar su estado con la Sección Boleta de Garantía."
         Case 2
-            SolicitudBase = "Regularizar con la Sección Boleta de Garantía el estado de la boleta en la BASE GLOBAL, de modo que coincida con el registro de Tesorería (endosada para devolución)."
+            SolicitudBase = "Regularizar con la Sección Boleta de Garantía el estado del documento en la BASE GLOBAL, de modo que coincida con el registro de Tesorería (endosada para devolución)."
         Case 3
             SolicitudBase = "Confirmar el cobro (fecha y documento de respaldo) y regularizar con la Sección Boleta de Garantía su baja en la BASE GLOBAL."
         Case 4
-            SolicitudBase = "Corregir con la Sección Boleta de Garantía la clasificación de la boleta en la BASE GLOBAL, según el registro de Tesorería."
+            SolicitudBase = "Corregir con la Sección Boleta de Garantía la clasificación del documento en la BASE GLOBAL, según el registro de Tesorería."
         Case Else
             SolicitudBase = "Revisar el caso e informar a Tesorería su estado, para regularizarlo."
     End Select
@@ -1250,14 +1250,14 @@ Private Function PeriodoTexto(ByVal per As String) As String
     PeriodoTexto = per
 End Function
 
-' Fundamento de una boleta: solo hechos que el libro puede comprobar (GLOBAL, CUSTODIA, PARA DEVOLUCIÓN, HISTORIAL BAJAS).
+' Fundamento de un documento en garantía: solo hechos que el libro puede comprobar (GLOBAL, CUSTODIA, PARA DEVOLUCIÓN, HISTORIAL BAJAS).
 ' sinDetalle = la incidencia se registró sin texto: se informa como «no ha ingresado» (es el mismo caso) sin citar un texto que no existe.
 Private Function FundamentoTexto(ByVal folio As String, ByVal clase As Long, ByVal baseTxt As String, ByVal resto As String, _
                                  ByVal perGlobal As String, ByVal perDet As String, ByVal perRev As String, ByVal sinDetalle As Boolean) As String
     Dim s As String
-    s = "A la fecha, la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(perGlobal <> "", " (" & PeriodoTexto(perGlobal) & ")", "") & " informa el folio " & folio & " como boleta vigente."
+    s = "A la fecha, la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(perGlobal <> "", " (" & PeriodoTexto(perGlobal) & ")", "") & " informa el folio " & folio & " como documento en garantía vigente."
     If clase = 1 Or clase = 6 Then
-        s = s & " En el arqueo físico" & IIf(perRev <> "", " de " & PeriodoTexto(perRev), "") & " no fue ubicada en las cajas de Tesorería."
+        s = s & " En el arqueo físico" & IIf(perRev <> "", " de " & PeriodoTexto(perRev), "") & " no fue ubicado en las cajas de Tesorería."
     End If
     s = s & " Revisado en los controles de Tesorería, no figura en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS."
     If clase <> 6 And Not sinDetalle Then
@@ -1269,15 +1269,15 @@ Private Function FundamentoTexto(ByVal folio As String, ByVal clase As Long, ByV
     FundamentoTexto = s
 End Function
 
-' "Verificación" de una sección del informe: un párrafo corrido (HTML). n = cuántas boletas tiene la sección
+' "Verificación" de una sección del informe: un párrafo corrido (HTML). n = cuántos documentos en garantía tiene la sección
 Private Function VerificadoHtml(ByVal clase As Long, ByVal perGlobal As String, ByVal baseTxt As String, ByVal perArqueo As String, ByVal n As Long) As String
     Dim s As String, uno As Boolean
     uno = (n = 1)
     If clase = 1 Or clase = 6 Then
-        s = "En el arqueo físico" & IIf(perArqueo <> "", " de " & HtmlEsc(PeriodoTexto(perArqueo)), "") & IIf(uno, " esta boleta no fue ubicada", " estas boletas no fueron ubicadas") & " en las cajas de Tesorería. "
+        s = "En el arqueo físico" & IIf(perArqueo <> "", " de " & HtmlEsc(PeriodoTexto(perArqueo)), "") & IIf(uno, " este documento no fue ubicado", " estos documentos no fueron ubicados") & " en las cajas de Tesorería. "
     End If
     s = s & "Al emitir este informe, la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(perGlobal <> "", " (" & HtmlEsc(PeriodoTexto(perGlobal)) & ")", "") & _
-        IIf(uno, " la mantiene vigente", " las mantiene vigentes") & " y " & IIf(uno, "no figura", "no figuran") & " en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS de Tesorería."
+        IIf(uno, " lo mantiene vigente", " los mantiene vigentes") & " y " & IIf(uno, "no figura", "no figuran") & " en CUSTODIA, PARA DEVOLUCIÓN ni HISTORIAL BAJAS de Tesorería."
     If clase <> 6 Then s = s & " Registro de Tesorería: «" & HtmlEsc(FraseNormal(baseTxt)) & "»."
     VerificadoHtml = s
 End Function
@@ -1731,7 +1731,7 @@ Private Function ElegirParaInforme(ByRef inc As Variant, ByRef actual As Variant
         End If
         If Not (usarUltimo And per(k) = gUltPeriodoInforme) And Not gModoPrueba Then
             For i = 1 To nP
-                lista = lista & "   " & i & " = " & IIf(per(i) = "", "(sin período)", per(i)) & "   (" & cnt(i) & IIf(cnt(i) = 1, " boleta)", " boletas)") & vbCrLf
+                lista = lista & "   " & i & " = " & IIf(per(i) = "", "(sin período)", per(i)) & "   (" & cnt(i) & IIf(cnt(i) = 1, " documento en garantía)", " documentos en garantía)") & vbCrLf
             Next i
             v = InputBox("Hay incidencias LISTAS de más de un arqueo:" & vbCrLf & vbCrLf & lista & vbCrLf & _
                          "Cada informe se prepara por arqueo. ¿De cuál es? Escribe el número.", "Incidencias para Garantías", "1")
@@ -1829,11 +1829,11 @@ Public Sub PrepararCorreoGarantias()
         gFin(nG) = i
     Next i
 
-    ' --- el informe es de unidades (boletas por folio): no suma ni muestra montos
+    ' --- el informe es de unidades (documentos en garantía por folio): no suma ni muestra montos
     etapa = "armando el informe"
     para = Trim$(Txt(wsI.Range(CELDA_PARA).Value2))
     perTxt = PeriodoTexto(perInf)
-    asunto = "Informe de incidencias del arqueo" & IIf(perInf <> "", " de " & perTxt, "") & " · " & n & IIf(n = 1, " boleta", " boletas")
+    asunto = "Informe de incidencias del arqueo" & IIf(perInf <> "", " de " & perTxt, "") & " · " & n & IIf(n = 1, " documento en garantía", " documentos en garantía")
     bd = "border:1px solid #BFBFBF;padding:3px 6px;"
     th = "bgcolor=""#F2F2F2"" style=""background:#F2F2F2;color:#222222;font-weight:bold;" & bd & """"
     td = "style=""" & bd & """"
@@ -1841,13 +1841,13 @@ Public Sub PrepararCorreoGarantias()
            "<p style=""margin:0 0 2px;font-size:14pt;font-weight:bold;color:#1F3864"">Informe de incidencias del arqueo" & IIf(perInf <> "", " de " & HtmlEsc(perTxt), "") & "</p>" & _
            "<p style=""margin:0 0 12px;padding-bottom:6px;font-size:10pt;color:#595959;border-bottom:1px solid #1F3864"">Tesorería SERVIU Metropolitano · Emitido el " & Format(Date, "dd-mm-yyyy") & "</p>"
     html = html & "<p style=""margin:0 0 8px"">" & CORREO_SALUDO & "</p>" & _
-           "<p style=""margin:0 0 8px"">Junto con saludar, informamos las boletas con incidencia detectadas en el arqueo físico" & IIf(perInf <> "", " de " & HtmlEsc(perTxt), "") & _
+           "<p style=""margin:0 0 8px"">Junto con saludar, informamos los documentos en garantía con incidencia detectada en el arqueo físico" & IIf(perInf <> "", " de " & HtmlEsc(perTxt), "") & _
            ", contrastado con la BASE GLOBAL de la Sección Boleta de Garantía" & IIf(FechaCorte() > 0, " (corte al " & Format(FechaCorte(), "dd-mm-yyyy") & ")", "") & ". " & _
-           "En total son " & n & IIf(n = 1, " boleta", " boletas") & ". " & _
+           IIf(n = 1, "En total es 1 documento en garantía. ", "En total son " & n & " documentos en garantía. ") & _
            "A continuación se indica, por situación, qué se verificó y qué se solicita a Garantías.</p>"
     html = html & "<p style=""margin:10px 0 4px;font-weight:bold;color:#1F3864"">1. Resumen</p>" & _
            "<table cellpadding=""0"" cellspacing=""0"" width=""100%"" style=""border-collapse:collapse;font-size:10pt"">" & _
-           "<tr><th " & th & " align=""left"">Situación</th><th " & th & " align=""center"">Boletas</th><th " & th & " align=""left"">Qué se solicita a Garantías</th></tr>"
+           "<tr><th " & th & " align=""left"">Situación</th><th " & th & " align=""center"">Documentos</th><th " & th & " align=""left"">Qué se solicita a Garantías</th></tr>"
     For g = 1 To nG
         r = sel(ord(gIni(g)))
         nm = FraseNormal(baseT(r))
@@ -1868,7 +1868,7 @@ Public Sub PrepararCorreoGarantias()
             antS(i) = ant
             If ant <> "" Then hayAnt = True
         Next i
-        html = html & "<p style=""margin:10px 0 3px""><b>2." & g & "  " & HtmlEsc(nm) & "</b> · " & cant & IIf(cant = 1, " boleta", " boletas") & "</p>" & _
+        html = html & "<p style=""margin:10px 0 3px""><b>2." & g & "  " & HtmlEsc(nm) & "</b> · " & cant & IIf(cant = 1, " documento en garantía", " documentos en garantía") & "</p>" & _
                "<p style=""margin:0 0 3px""><i>Verificación:</i> " & VerificadoHtml(clase(r), periodo, baseT(r), perInf, cant) & "</p>" & _
                "<p style=""margin:0 0 6px""><i>Solicitud:</i> " & HtmlEsc(Txt(actual(r, 2))) & "</p>" & _
                "<table cellpadding=""0"" cellspacing=""0"" width=""100%"" style=""border-collapse:collapse;font-size:9pt"">" & _
@@ -1885,9 +1885,9 @@ Public Sub PrepararCorreoGarantias()
         html = html & "</table>"
     Next g
     html = html & "<p style=""margin:16px 0 4px;font-weight:bold;color:#1F3864"">3. Respuesta solicitada</p><p style=""margin:0 0 10px"">" & _
-           "Agradeceremos responder por folio, indicando fecha y antecedente de respaldo. El detalle de cada boleta, con su fundamento, va en el Excel adjunto.</p><p style=""margin:0"">" & CORREO_FIRMA & "</p></div>"
+           "Agradeceremos responder por folio, indicando fecha y antecedente de respaldo. El detalle de cada documento, con su fundamento, va en el Excel adjunto.</p><p style=""margin:0"">" & CORREO_FIRMA & "</p></div>"
 
-    ' --- Excel adjunto: una boleta por fila, con su fundamento y solicitud completos (sin montos)
+    ' --- Excel adjunto: un documento por fila, con su fundamento y solicitud completos (sin montos)
     etapa = "creando el Excel adjunto"
     ReDim datos(1 To n, 1 To 11)
     For i = 1 To n
@@ -1965,7 +1965,7 @@ Public Sub PrepararCorreoGarantias()
     If hayOutlook Then
         Msj "Borrador listo en Outlook (NO se envió nada)." & vbCrLf & vbCrLf & _
             "   • Arqueo del informe: " & IIf(perInf = "", "(sin período)", perInf) & vbCrLf & _
-            "   • Boletas en el informe: " & n & vbCrLf & _
+            "   • Documentos en garantía en el informe: " & n & vbCrLf & _
             "   • Fuera por faltar algo: " & nFaltan & vbCrLf & _
             IIf(nYa > 0, "   • Ya enviadas antes (no se repiten): " & nYa & vbCrLf, "") & _
             IIf(nOtros > 0, "   • De otro arqueo (fuera de este informe): " & nOtros & vbCrLf, "") & _
