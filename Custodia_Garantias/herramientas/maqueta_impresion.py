@@ -102,9 +102,9 @@ wb = Workbook()
 ws = wb.active
 ws.title = "POR ARQUEAR"
 cols = [  # (encabezado, ancho, índice en A:Q, alineación)
-    ("Folio", 10, 11, "center"), ("Docto.", 12, 2, "left"), ("Emisor", 21, 3, "left"), ("Deudor garantía", 29, 6, "left"),
+    ("Folio", 10, 11, "center"), ("T", 4, 1, "center"), ("Docto.", 12, 2, "center"), ("Emisor", 21, 3, "left"), ("Deudor garantía", 28, 6, "left"),
     ("F. término", 11, 8, "center"), ("Es", 4, 12, "center"),
-    ("Alerta", 31, None, "left"), ("Resultado\nE / NE", 11, "blank", "center"), ("Observación", 21, "blank", "left"),
+    ("Alerta", 29, None, "left"), ("Resultado\nE / NE", 11, "blank", "center"), ("Observación", 20, "blank", "left"),
 ]
 fino = Side(style="thin", color="808080")
 borde = Border(left=fino, right=fino, top=fino, bottom=fino)
@@ -139,7 +139,7 @@ for i, (r, a) in enumerate(muestra, start=2):
             c.fill = PatternFill("solid", fgColor="FFFFFF")
     ws.row_dimensions[i].height = 27
     if i % 2 == 1:
-        for j in range(1, 7):
+        for j in range(1, 8):
             ws.cell(row=i, column=j).fill = PatternFill("solid", fgColor="F2F2F2")
 
 # --- configuración de página

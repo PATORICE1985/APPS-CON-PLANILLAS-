@@ -1,4 +1,4 @@
-"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 6.4).
+"""Arma CONTROL_CUSTODIA_GARANTIAS.xlsm SIN Excel (versión 6.4.1).
 
 Toma la planilla original (.xlsx) y le agrega: el proyecto VBA (construido según MS-OVBA a partir de un modelo real
 creado por Excel), las hojas REGISTRAR, ENTREGAR, PARA DEVOLUCIÓN, MOVIMIENTOS (bitácora) e INFORMES, la portada INICIO rediseñada (inicio_diseno.py: tarjetas, DÍA A DÍA y ARQUEO separados, botones como formas),
@@ -26,7 +26,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "6.4"
+VERSION = "6.4.1"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"

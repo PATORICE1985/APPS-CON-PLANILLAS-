@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arqueo de Custodia · prototipo</title>
+<style>
+:root{--azul:#1F3864;--azul2:#2F5597;--ambar:#C98A00;--verde:#2E7D32;--rojo:#C0392B;--gris:#64748B;--borde:#CBD5E1;--fondo:#F1F5F9;--tarjeta:#fff;--texto:#0F172A}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 "Segoe UI",Calibri,Arial,sans-serif;color:var(--texto);background:var(--fondo)}
+header{background:var(--azul);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{margin:0;font-size:19px;letter-spacing:.2px}
+header .tag{background:#F59E0B;color:#1F2937;font-weight:700;font-size:11px;padding:2px 8px;border-radius:99px}
+header .sub{opacity:.85;font-size:12.5px;margin-left:auto}
+main{max-width:1300px;margin:0 auto;padding:16px 20px 60px}
+.card{background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.card h2{margin:0 0 8px;font-size:15px;color:var(--azul)}
+.paso{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.paso label{display:block;font-size:12px;font-weight:600;color:var(--gris);margin-bottom:3px}
+.paso input[type=file]{font-size:13px;max-width:330px}
+.paso input[type=text]{padding:6px 8px;border:1px solid var(--borde);border-radius:6px;font-size:14px;width:170px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--azul2);background:#fff;color:var(--azul);padding:7px 14px;font-weight:600}
+button.p{background:var(--azul);color:#fff;border-color:var(--azul)}
+button.am{background:var(--ambar);border-color:var(--ambar);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+.msg{font-size:13px;color:var(--gris);margin-top:8px;min-height:18px}
+.msg.err{color:var(--rojo);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{border:1px solid var(--borde);border-radius:10px;padding:8px 12px;background:#F8FAFC}
+.tile b{display:block;font-size:22px;color:var(--azul)}
+.tile span{font-size:12px;color:var(--gris)}
+.tile.inc b{color:var(--ambar)}
+.barra{height:10px;background:#E2E8F0;border-radius:99px;overflow:hidden;margin-top:8px}
+.barra i{display:block;height:100%;background:var(--verde);width:0}
+.rapido{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rapido input{padding:9px 12px;font-size:18px;border:2px solid var(--azul2);border-radius:8px;width:200px;font-weight:700}
+#fichaRapida{flex:1;min-width:300px;border:1px dashed var(--borde);border-radius:10px;padding:8px 12px;background:#F8FAFC;font-size:13px}
+#fichaRapida.ok{border-style:solid;border-color:var(--verde)}
+kbd{background:#E2E8F0;border-radius:4px;padding:0 5px;font-size:12px;border:1px solid #CBD5E1}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.filtros select,.filtros input{padding:6px 8px;border:1px solid var(--borde);border-radius:6px;font-size:13px}
+table{border-collapse:collapse;width:100%;background:#fff}
+th{background:var(--azul);color:#fff;font-size:12px;padding:6px 8px;position:sticky;top:0;z-index:1;text-align:left}
+td{border-bottom:1px solid #E2E8F0;padding:5px 8px;font-size:12.5px;vertical-align:middle}
+tr.enc td{background:#ECFDF5}
+tr.noenc td{background:#FEF2F2}
+tr.sel td{outline:2px solid var(--azul2);outline-offset:-2px}
+td.f{font-weight:700;font-variant-numeric:tabular-nums}
+td.alerta{font-size:11px;color:#9C0006;max-width:340px}
+.alerta.inc{background:#FFF2CC}
+.rb{display:inline-flex;gap:4px}
+.rb button{padding:2px 8px;font-size:12px;border-radius:6px}
+.rb .e.on{background:var(--verde);color:#fff;border-color:var(--verde)}
+.rb .n.on{background:var(--rojo);color:#fff;border-color:var(--rojo)}
+td input.obs{width:100%;min-width:130px;border:1px solid var(--borde);border-radius:5px;padding:3px 6px;font-size:12px}
+.pag{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px}
+.consol{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.consol div{border-radius:10px;padding:8px 12px;border:1px solid var(--borde);background:#F8FAFC}
+.consol>div>b{font-size:20px;display:block}
+.consol span b{font-size:inherit;display:inline;color:var(--texto)}
+.nota{font-size:12.5px;color:var(--gris);margin-top:8px}
+.nota b{color:var(--texto)}
+.oculto{display:none!important}
+#impresion{display:none}
+@media print{
+  @page{size:letter landscape;margin:.55in .4in .6in}
+  body{background:#fff}
+  header,main{display:none!important}
+  #impresion{display:block}
+  #impresion h1{font-size:15px;margin:0 0 2px}
+  #impresion .cab{font-size:10.5px;color:#334155;margin-bottom:6px}
+  #impresion table{table-layout:fixed;font-size:9pt}
+  #impresion th{position:static;font-size:8.5pt;padding:4px 5px;border:1px solid #808080;background:#1F3864!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #impresion td{border:1px solid #808080;padding:3px 5px;height:25px;font-size:9pt;overflow-wrap:anywhere}
+  #impresion tr{break-inside:avoid}
+  #impresion tr:nth-child(even) td.b{background:#F2F2F2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #impresion td.al{font-size:7.5pt;font-weight:700;color:#9C0006;background:#FFF2CC!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #impresion thead{display:table-header-group}
+  #impresion .pie{position:fixed;bottom:0;left:0;right:0;font-size:9pt;display:flex;justify-content:space-between;border-top:1px solid #94A3B8;padding-top:3px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Arqueo de Custodia de Garantías</h1><span class="tag">PROTOTIPO</span>
+  <span class="sub">Tesorería SERVIU Metropolitano · funciona sin internet: los archivos no salen de este equipo</span>
+</header>
+<main>
+
+<section class="card" id="c1">
+  <h2>1 · Cargar los dos archivos</h2>
+  <div class="paso">
+    <div><label for="fCtl">Planilla de control (CONTROL_CUSTODIA_GARANTIAS.xlsm)</label><input type="file" id="fCtl" accept=".xlsm,.xlsx"></div>
+    <div><label for="fGlob">GLOBAL de Contabilidad (Vigentes_y_Sin_Certificar_….xlsx)</label><input type="file" id="fGlob" accept=".xlsx,.xlsm"></div>
+    <div><label for="periodo">Período</label><input type="text" id="periodo" placeholder="Noviembre 2026"></div>
+    <button class="p" id="bCalc" disabled>Calcular POR ARQUEAR</button>
+  </div>
+  <div class="msg" id="msg1">Elige los dos archivos. Leer la planilla de 30 MB puede tardar unos segundos.</div>
+</section>
+
+<div id="trabajo" class="oculto">
+<section class="card">
+  <h2>2 · Resumen del cruce</h2>
+  <div class="tiles" id="tiles"></div>
+  <div class="barra"><i id="prog"></i></div>
+  <div class="nota" id="progTxt"></div>
+</section>
+
+<section class="card">
+  <h2>3 · Marcar en las cajas</h2>
+  <div class="rapido">
+    <div><label for="rapido" style="font-size:12px;font-weight:600;color:var(--gris)">Folio que tienes en la mano</label><br><input id="rapido" inputmode="numeric" autocomplete="off" placeholder="folio + Enter"></div>
+    <div id="fichaRapida">Escribe un folio y presiona <kbd>Enter</kbd>. Luego <kbd>E</kbd> = ENCONTRADO · <kbd>N</kbd> = NO ENCONTRADO · <kbd>Supr</kbd> = quitar marca.</div>
+  </div>
+  <div class="nota">Las marcas se guardan solas en este navegador. No modifican tu planilla: al final se exportan.</div>
+</section>
+
+<section class="card">
+  <h2>4 · Qué pasará al consolidar <span style="font-weight:400;color:var(--gris);font-size:12.5px">(mismas reglas del Excel: no se duplican las incidencias)</span></h2>
+  <div class="consol" id="consol"></div>
+  <div class="nota" id="consolNota"></div>
+</section>
+
+<section class="card">
+  <h2>Lista de trabajo <span style="font-weight:400;color:var(--gris);font-size:12.5px">· siempre ordenada por folio</span></h2>
+  <div class="filtros">
+    <select id="fFiltro">
+      <option value="todos">Todos</option>
+      <option value="pend">Solo pendientes</option>
+      <option value="inc">Solo incidencias previas</option>
+      <option value="ref">Solo posible refoliado</option>
+      <option value="E">Solo ENCONTRADO</option>
+      <option value="NE">Solo NO ENCONTRADO</option>
+    </select>
+    <input id="fTexto" placeholder="Buscar folio, emisor o deudor…" size="30">
+    <button id="bImp" class="am">Imprimir lista (pendientes)</button>
+    <button id="bExp" class="p">Exportar resultados (Excel)</button>
+    <button id="bBorrar">Borrar todas las marcas</button>
+  </div>
+  <div class="pag"><button id="pAnt">‹</button><span id="pInfo"></span><button id="pSig">›</button></div>
+  <div style="overflow:auto;max-height:70vh;border:1px solid var(--borde);border-radius:8px">
+    <table><thead><tr><th>Folio</th><th title="Tipo de documento (columna T del GLOBAL)">T</th><th>Docto.</th><th>Emisor</th><th>Deudor garantía</th><th>F. término</th><th>Es</th><th>Alerta</th><th>Resultado</th><th>Observación</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>
+</section>
+</div>
+
+</main>
+
+<div id="impresion"></div>
+
+<script>/*XLSX_LIB*/</script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const NF = new Intl.NumberFormat("es-CL");
+const S = {periodo:"", n:{}, filas:[], inc:new Map(), marks:{}, pag:0, sel:null};
+const POR_PAG = 100;
+
+/* ---------- utilidades (réplicas de las reglas del módulo VBA) ---------- */
+const txt = v => v == null ? "" : String(v).trim();
+function kf(v){                       // KeyFolio: numérico -> entero normalizado; resto -> texto en mayúsculas
+  if (v == null) return "";
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+  const s = String(v).trim(); if (!s) return "";
+  if (/^-?\d+(\.0+)?$/.test(s)) return String(parseInt(s, 10));
+  return s.toUpperCase();
+}
+const kd = (docto, rut) => { const d = kf(docto), r = kf(rut); return d && r ? d + "|" + r : ""; };
+function claveOrden(k){               // ClaveOrdenFolio: numéricos primero (menor a mayor), luego texto, al final vacíos
+  if (!k) return "2";
+  if (/^\d+$/.test(k) && k.length <= 18) return "0" + k.padStart(18, "0");
+  return "1" + k;
+}
+function fecha(v){                    // número de serie de Excel -> dd-mm-aaaa (sin zona horaria)
+  if (v == null || v === "") return "";
+  if (typeof v === "number") { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    return String(d.getUTCDate()).padStart(2,"0") + "-" + String(d.getUTCMonth()+1).padStart(2,"0") + "-" + d.getUTCFullYear(); }
+  if (v instanceof Date) return String(v.getDate()).padStart(2,"0") + "-" + String(v.getMonth()+1).padStart(2,"0") + "-" + v.getFullYear();
+  return String(v);
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- lectura de los Excel ---------- */
+const leer = f => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(r.error); r.readAsArrayBuffer(f); });
+function filasDe(wb, nombre){
+  const ws = wb.Sheets[nombre]; if (!ws) throw new Error("No encuentro la hoja «" + nombre + "» en la planilla de control.");
+  return XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null, blankrows:false});
+}
+function datosDesdeEncabezado(filas){   // la fila de encabezados es la que trae «Folio» en la columna L
+  let h = -1; for (let i = 0; i < Math.min(filas.length, 20); i++) if (txt(filas[i][11]) === "Folio") { h = i; break; }
+  if (h < 0) throw new Error("No encontré la fila de encabezados (columna «Folio»).");
+  return filas.slice(h + 1).filter(r => kf(r[11]) !== "");
+}
+
+let wbCtl = null, wbGlob = null;
+$("#fCtl").onchange = $("#fGlob").onchange = () => { $("#bCalc").disabled = !($("#fCtl").files[0] && $("#fGlob").files[0]);
+  const g = $("#fGlob").files[0]; if (g && !$("#periodo").value) { const m = g.name.match(/(Enero|Febrero|Marzo|Abril|Mayo|Junio|Julio|Agosto|Septiembre|Octubre|Noviembre|Diciembre)[_ -]*(\d{4})/i); if (m) $("#periodo").value = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + " " + m[2]; } };
+
+$("#bCalc").onclick = async () => {
+  const msg = $("#msg1"); msg.className = "msg"; $("#bCalc").disabled = true;
+  try {
+    const t0 = performance.now();
+    msg.textContent = "Leyendo la planilla de control… (puede tardar)"; await new Promise(r => setTimeout(r, 30));
+    const bC = await leer($("#fCtl").files[0]);
+    const hojas = ["CUSTODIA", "PARA DEVOLUCIÓN", "HISTORIAL BAJAS", "INCIDENCIAS", "MOVIMIENTOS", "POR ARQUEAR"];
+    wbCtl = XLSX.read(new Uint8Array(bC), {type:"array", sheets:hojas, dense:false, cellStyles:false});
+    msg.textContent = "Leyendo la GLOBAL de Contabilidad…"; await new Promise(r => setTimeout(r, 30));
+    const bG = await leer($("#fGlob").files[0]);
+    wbGlob = XLSX.read(new Uint8Array(bG), {type:"array"});
+    msg.textContent = "Cruzando por folio…"; await new Promise(r => setTimeout(r, 30));
+    S.periodo = $("#periodo").value.trim() || "sin período";
+    calcular();
+    msg.textContent = "Listo en " + ((performance.now() - t0) / 1000).toFixed(1) + " s.";
+  } catch (e) { msg.className = "msg err"; msg.textContent = "No pude calcular: " + e.message; console.error(e); }
+  $("#bCalc").disabled = false;
+};
+
+/* ---------- cruce GLOBAL − CUSTODIA → POR ARQUEAR (réplica de CruzarPorArquear) ---------- */
+function calcular(){
+  const C = datosDesdeEncabezado(filasDe(wbCtl, "CUSTODIA"));
+  const P = datosDesdeEncabezado(filasDe(wbCtl, "PARA DEVOLUCIÓN"));
+  const H = datosDesdeEncabezado(filasDe(wbCtl, "HISTORIAL BAJAS"));
+  const I = datosDesdeEncabezado(filasDe(wbCtl, "INCIDENCIAS"));
+  const A0 = datosDesdeEncabezado(filasDe(wbCtl, "POR ARQUEAR"));
+  const dC = new Set(C.map(r => kf(r[11]))), dP = new Set(P.map(r => kf(r[11]))), dH = new Set(H.map(r => kf(r[11])));
+  const dCDoc = new Map();
+  C.forEach(r => { const k = kd(r[2], r[4]); if (k) { if (!dCDoc.has(k)) dCDoc.set(k, []); dCDoc.get(k).push(txt(r[11])); } });
+  // bitácora: lo que está abierto (sin «Cerrado en») está explicado y no se busca en las cajas
+  let dB = new Set();
+  try { const m = filasDe(wbCtl, "MOVIMIENTOS"); let h = -1; for (let i = 0; i < Math.min(m.length, 30); i++) if (txt(m[i][3]) === "Folio" && txt(m[i][0]) !== "") { h = i; break; }
+    if (h >= 0) m.slice(h + 1).forEach(r => { const k = kf(r[3]); if (k && txt(r[14]) === "" && !/ERROR/i.test(txt(r[10]))) dB.add(k); }); } catch (e) {}
+  S.inc = new Map(); let nIncVig = 0;
+  I.forEach(r => { const k = kf(r[11]); if (!k || S.inc.has(k)) return;
+    const estado = txt(r[20]).toUpperCase(); if (estado === "VIGENTE") nIncVig++;
+    S.inc.set(k, {estado, detalle: txt(r[17]), perdet: txt(r[18]), perrev: txt(r[19])}); });
+  // GLOBAL
+  const wsG = wbGlob.Sheets[wbGlob.SheetNames[0]];
+  const G = XLSX.utils.sheet_to_json(wsG, {header:1, raw:true, defval:null, blankrows:false}).slice(1);
+  const vistos = new Set(), nums = {g:0, c:0, p:0, b:0, h:0, dup:0, ign:0};
+  const filas = [];
+  G.forEach(r => {
+    const k = kf(r[11]); if (!k || !/^-?\d+$/.test(k)) { if (txt(r[11])) nums.ign++; return; }
+    if (vistos.has(k)) { nums.dup++; return; } vistos.add(k); nums.g++;
+    if (dC.has(k)) { nums.c++; return; }
+    if (dP.has(k)) { nums.p++; return; }
+    if (dB.has(k)) { nums.b++; return; }
+    if (dH.has(k)) { nums.h++; return; }
+    let alerta = "", prev = false, ref = false;
+    const iv = S.inc.get(k);
+    if (iv && iv.estado === "VIGENTE") { alerta = "INCIDENCIA PREVIA (" + iv.perdet + ": " + iv.detalle + ")"; prev = true; }
+    const kk = kd(r[2], r[4]);
+    if (kk && dCDoc.has(kk)) { const f = dCDoc.get(kk); alerta += (alerta ? " | " : "") + "POSIBLE REFOLIADO: en CUSTODIA con " + (f.length === 1 ? "folio " : "folios ") + f.slice(0, 3).join(", "); ref = true; }
+    filas.push({k, folio: r[11], t: txt(r[1]), docto: txt(r[2]), emisor: txt(r[3]), deudor: txt(r[6]), fterm: fecha(r[8]), es: txt(r[12]), alerta, prev, ref, raw: r.slice(0, 17)});
+  });
+  filas.sort((a, b) => { const x = claveOrden(a.k), y = claveOrden(b.k); return x < y ? -1 : x > y ? 1 : 0; });
+  // marcas que ya traía la planilla (POR ARQUEAR) + las guardadas en este navegador
+  S.marks = {};
+  A0.forEach(r => { const k = kf(r[11]), res = txt(r[18]).toUpperCase(); if (res === "ENCONTRADO" || res === "NO ENCONTRADO") S.marks[k] = {r: res === "ENCONTRADO" ? "E" : "NE", o: txt(r[19])}; });
+  try { Object.assign(S.marks, JSON.parse(localStorage.getItem("arqueo:" + S.periodo) || "{}")); } catch (e) {}
+  S.filas = filas; S.n = Object.assign(nums, {arq: filas.length, incVig: nIncVig, incEnArq: filas.filter(f => f.prev).length, ref: filas.filter(f => f.ref).length});
+  S.pag = 0; S.sel = null;
+  $("#trabajo").classList.remove("oculto");
+  pintarTodo(); $("#rapido").focus();
+}
+
+/* ---------- pantalla ---------- */
+function marca(k){ return S.marks[k] || null; }
+function guardar(){ try { localStorage.setItem("arqueo:" + S.periodo, JSON.stringify(S.marks)); } catch (e) {} }
+function filtradas(){
+  const f = $("#fFiltro").value, q = $("#fTexto").value.trim().toLowerCase();
+  return S.filas.filter(x => {
+    const m = marca(x.k);
+    if (f === "pend" && m) return false; if (f === "inc" && !x.prev) return false; if (f === "ref" && !x.ref) return false;
+    if (f === "E" && !(m && m.r === "E")) return false; if (f === "NE" && !(m && m.r === "NE")) return false;
+    if (q && !(x.k.includes(q) || x.emisor.toLowerCase().includes(q) || x.deudor.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+function tile(n, t, cls){ return '<div class="tile ' + (cls || "") + '"><b>' + NF.format(n) + '</b><span>' + t + '</span></div>'; }
+function pintarResumen(){
+  const n = S.n, marcadas = S.filas.filter(f => marca(f.k)).length, tot = S.filas.length;
+  $("#tiles").innerHTML = tile(n.g, "folios en la GLOBAL") + tile(n.c, "ya están en CUSTODIA") + tile(n.p + n.b + n.h, "explicados (PARA DEVOLUCIÓN, bitácora, historial)") +
+    tile(tot, "POR ARQUEAR (a buscar en cajas)") + tile(n.incEnArq, "de ellos, incidencias previas (de " + n.incVig + " vigentes)", "inc") + tile(n.ref, "con posible refoliado");
+  $("#prog").style.width = (tot ? marcadas / tot * 100 : 0) + "%";
+  $("#progTxt").innerHTML = "<b>" + NF.format(marcadas) + "</b> marcadas de " + NF.format(tot) + " · pendientes <b>" + NF.format(tot - marcadas) + "</b>";
+}
+function pintarConsolidar(){
+  let enc = 0, res = 0, noe = 0, nuevas = 0, act = 0, sin = 0, ie = 0, in_ = 0, is = 0;
+  S.filas.forEach(f => { const m = marca(f.k), iv = S.inc.get(f.k);
+    if (!m) { sin++; if (f.prev) is++; return; }
+    if (m.r === "E") { enc++; if (f.prev) ie++; if (iv && iv.estado !== "RESUELTA") res++; }
+    else { noe++; if (f.prev) in_++; if (iv) act++; else nuevas++; } });
+  $("#consol").innerHTML =
+    '<div style="border-color:#86EFAC"><b>' + NF.format(enc) + '</b>ENCONTRADO → se agregan a CUSTODIA<br><span style="color:var(--gris);font-size:12px">resuelven ' + NF.format(res) + ' incidencia(s) anterior(es)</span></div>' +
+    '<div style="border-color:#FCA5A5"><b>' + NF.format(noe) + '</b>NO ENCONTRADO → INCIDENCIAS<br><span style="color:var(--gris);font-size:12px"><b>' + NF.format(act) + '</b> actualizan la misma incidencia · <b>' + NF.format(nuevas) + '</b> son incidencias nuevas</span></div>' +
+    '<div><b>' + NF.format(sin) + '</b>sin marcar → siguen en POR ARQUEAR</div>' +
+    '<div style="border-color:#FCD34D"><b>' + NF.format(S.n.incEnArq) + '</b>incidencias previas en la lista<br><span style="color:var(--gris);font-size:12px">encontradas ' + NF.format(ie) + ' · no encontradas ' + NF.format(in_) + ' · sin marcar ' + NF.format(is) + '</span></div>';
+  $("#consolNota").innerHTML = "INCIDENCIAS hoy: <b>" + NF.format(S.inc.size) + "</b> fila(s) · después de consolidar con estas marcas: <b>" + NF.format(S.inc.size + nuevas) + "</b> (solo suben las <i>nuevas</i>; las previas no se duplican).";
+}
+function pintarTabla(){
+  const L = filtradas(), pag = Math.max(0, Math.min(S.pag, Math.ceil(L.length / POR_PAG) - 1)); S.pag = pag;
+  const ini = pag * POR_PAG, vista = L.slice(ini, ini + POR_PAG);
+  $("#pInfo").textContent = L.length ? "filas " + NF.format(ini + 1) + "–" + NF.format(ini + vista.length) + " de " + NF.format(L.length) : "sin filas con este filtro";
+  $("#pAnt").disabled = pag === 0; $("#pSig").disabled = ini + POR_PAG >= L.length;
+  $("#tb").innerHTML = vista.map(x => { const m = marca(x.k);
+    return '<tr data-k="' + esc(x.k) + '" class="' + (m ? (m.r === "E" ? "enc" : "noenc") : "") + (S.sel === x.k ? " sel" : "") + '">' +
+      '<td class="f">' + esc(x.k) + '</td><td style="text-align:center">' + esc(x.t) + '</td><td>' + esc(x.docto) + '</td><td>' + esc(x.emisor) + '</td><td>' + esc(x.deudor) + '</td><td style="white-space:nowrap">' + esc(x.fterm) + '</td><td>' + esc(x.es) + '</td>' +
+      '<td class="alerta ' + (x.prev ? "inc" : "") + '">' + esc(x.alerta) + '</td>' +
+      '<td><span class="rb"><button class="e ' + (m && m.r === "E" ? "on" : "") + '" data-a="E" title="ENCONTRADO">E</button><button class="n ' + (m && m.r === "NE" ? "on" : "") + '" data-a="NE" title="NO ENCONTRADO">NE</button></span></td>' +
+      '<td><input class="obs" value="' + esc(m ? m.o : "") + '" data-o="1" placeholder="observación"></td></tr>'; }).join("");
+}
+function pintarTodo(){ pintarResumen(); pintarConsolidar(); pintarTabla(); }
+function poner(k, r){ if (!r) delete S.marks[k]; else S.marks[k] = {r, o: (S.marks[k] || {}).o || ""}; guardar(); pintarTodo(); }
+$("#tb").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (!b) return; const k = b.closest("tr").dataset.k; const a = b.dataset.a;
+  poner(k, marca(k) && marca(k).r === a ? null : a); });
+$("#tb").addEventListener("change", e => { if (!e.target.dataset.o) return; const k = e.target.closest("tr").dataset.k;
+  S.marks[k] = Object.assign({r: ""}, S.marks[k], {o: e.target.value.trim()}); if (!S.marks[k].r && !S.marks[k].o) delete S.marks[k]; guardar(); pintarResumen(); pintarConsolidar(); });
+["fFiltro", "fTexto"].forEach(id => $("#" + id).addEventListener("input", () => { S.pag = 0; pintarTabla(); }));
+$("#pAnt").onclick = () => { S.pag--; pintarTabla(); }; $("#pSig").onclick = () => { S.pag++; pintarTabla(); };
+$("#bBorrar").onclick = () => { if (confirm("¿Borrar TODAS las marcas de este arqueo en este navegador?")) { S.marks = {}; guardar(); pintarTodo(); } };
+
+/* ---------- marcado rápido: folio + Enter, luego E / N / Supr ---------- */
+let rapidoK = null;
+function fichaRapida(){
+  const f = $("#fichaRapida"); f.classList.remove("ok");
+  if (!rapidoK) { f.textContent = "Escribe un folio y presiona Enter. Luego E = ENCONTRADO · N = NO ENCONTRADO · Supr = quitar marca."; return; }
+  const x = S.filas.find(z => z.k === rapidoK); if (!x) return;
+  const m = marca(x.k); f.classList.add("ok");
+  f.innerHTML = "<b>" + esc(x.k) + "</b> · " + esc(x.emisor) + " · " + esc(x.deudor) + " · docto. " + esc(x.docto) + " · vence " + esc(x.fterm) +
+    (x.alerta ? "<br><span style='color:#9C0006;font-size:12px'>" + esc(x.alerta) + "</span>" : "") +
+    "<br>Estado: <b>" + (m ? (m.r === "E" ? "ENCONTRADO" : m.r === "NE" ? "NO ENCONTRADO" : "solo observación") : "sin marcar") + "</b> — presiona <kbd>E</kbd> · <kbd>N</kbd> · <kbd>Supr</kbd>";
+}
+$("#rapido").addEventListener("keydown", e => {
+  if (e.key === "Enter") { const k = kf($("#rapido").value); const x = S.filas.find(z => z.k === k);
+    if (!x) { rapidoK = null; $("#fichaRapida").classList.remove("ok"); $("#fichaRapida").innerHTML = "<span style='color:var(--rojo);font-weight:600'>El folio " + esc(k || "(vacío)") + " NO está en la lista de POR ARQUEAR.</span> Revisa el número."; return; }
+    rapidoK = k; S.sel = k; const L = filtradas(); const i = L.findIndex(z => z.k === k); if (i >= 0) S.pag = Math.floor(i / POR_PAG); else { $("#fFiltro").value = "todos"; $("#fTexto").value = ""; S.pag = Math.floor(S.filas.findIndex(z => z.k === k) / POR_PAG); }
+    fichaRapida(); pintarTabla(); const tr = document.querySelector('tr[data-k="' + CSS.escape(k) + '"]'); if (tr) tr.scrollIntoView({block: "center"}); e.preventDefault(); return; }
+  if (!rapidoK) return;
+  const t = e.key.toLowerCase();
+  if (t === "e" || t === "n" || e.key === "Delete") { e.preventDefault(); poner(rapidoK, t === "e" ? "E" : t === "n" ? "NE" : null); fichaRapida();
+    $("#rapido").value = ""; rapidoKReset(); }
+});
+function rapidoKReset(){ const ult = rapidoK; rapidoK = null; $("#rapido").focus(); const f = $("#fichaRapida"); f.classList.add("ok"); const m = marca(ult);
+  f.innerHTML = "✔ <b>" + esc(ult) + "</b> → " + (m ? (m.r === "E" ? "ENCONTRADO" : "NO ENCONTRADO") : "sin marca") + ". Siguiente folio…"; }
+
+/* ---------- impresión (Carta horizontal, por folio, 9 columnas) ---------- */
+$("#bImp").onclick = () => {
+  const L = filtradas().filter(x => !marca(x.k));
+  if (!L.length) { alert("No hay documentos pendientes para imprimir con este filtro."); return; }
+  const fila = (x, i) => '<tr><td class="b" style="text-align:center;font-weight:700">' + esc(x.k) + '</td><td class="b" style="text-align:center">' + esc(x.t) + '</td><td class="b" style="text-align:center">' + esc(x.docto) + '</td><td class="b">' + esc(x.emisor) +
+    '</td><td class="b">' + esc(x.deudor) + '</td><td class="b" style="text-align:center">' + esc(x.fterm) + '</td><td class="b" style="text-align:center">' + esc(x.es) + '</td><td class="' + (x.alerta ? "al" : "") + '">' + esc(x.alerta) + '</td><td></td><td></td></tr>';
+  $("#impresion").innerHTML = '<h1>LISTA DE ARQUEO FÍSICO — POR ARQUEAR</h1><div class="cab">Período: ' + esc(S.periodo) + ' · Pendientes: ' + NF.format(L.length) + ' documentos · Orden: por folio · Impreso: ' + new Date().toLocaleString("es-CL") + '</div>' +
+    '<table><colgroup><col style="width:8%"><col style="width:3%"><col style="width:9%"><col style="width:15%"><col style="width:17.5%"><col style="width:9.5%"><col style="width:3.5%"><col style="width:18.5%"><col style="width:7.5%"><col style="width:8.5%"></colgroup>' +
+    '<thead><tr><th>Folio</th><th>T</th><th>Docto.</th><th>Emisor</th><th>Deudor garantía</th><th>F. término</th><th>Es</th><th>Alerta</th><th style="text-align:center">Resultado<br>E / NE</th><th>Observación</th></tr></thead><tbody>' + L.map(fila).join("") + '</tbody></table>' +
+    '<div class="pie"><span>Arqueado por: ______________________ &nbsp; Fecha: ____/____/______</span><span>Tesorería SERVIU Metropolitano</span></div>';
+  setTimeout(() => window.print(), 50);
+};
+
+/* ---------- exportar resultados ---------- */
+$("#bExp").onclick = () => {
+  const wb = XLSX.utils.book_new();
+  const R = [["Folio", "RESULTADO", "Observación"]]; S.filas.forEach(f => { const m = marca(f.k); R.push([Number(f.k) || f.k, m && m.r ? (m.r === "E" ? "ENCONTRADO" : "NO ENCONTRADO") : "", m ? m.o : ""]); });
+  const wsR = XLSX.utils.aoa_to_sheet(R); wsR["!cols"] = [{wch: 12}, {wch: 18}, {wch: 50}]; XLSX.utils.book_append_sheet(wb, wsR, "RESULTADOS");
+  const I = [["Folio", "Incidencia hoy", "Qué pasaría al consolidar", "Observación"]];
+  S.filas.forEach(f => { const m = marca(f.k), iv = S.inc.get(f.k); if (!m || !m.r) return;
+    if (m.r === "E") I.push([Number(f.k), iv ? iv.estado : "—", iv && iv.estado !== "RESUELTA" ? "Se RESUELVE y la boleta entra a CUSTODIA" : "La boleta entra a CUSTODIA", m.o]);
+    else I.push([Number(f.k), iv ? iv.estado : "—", iv ? "Se ACTUALIZA la misma incidencia (no se duplica)" : "Incidencia NUEVA", m.o]); });
+  const wsI = XLSX.utils.aoa_to_sheet(I); wsI["!cols"] = [{wch: 12}, {wch: 16}, {wch: 48}, {wch: 50}]; XLSX.utils.book_append_sheet(wb, wsI, "EFECTO EN INCIDENCIAS");
+  const marc = S.filas.filter(f => marca(f.k) && marca(f.k).r).length;
+  const Z = [["Período", S.periodo], ["Filas en POR ARQUEAR", S.filas.length], ["Primer folio", S.filas.length ? Number(S.filas[0].k) : ""], ["Último folio", S.filas.length ? Number(S.filas[S.filas.length - 1].k) : ""],
+    ["Marcadas", marc], ["Generado", new Date().toLocaleString("es-CL")], ["Aviso", "Antes de pegar en la planilla, comprueba que primer folio, último folio y cantidad coinciden con POR ARQUEAR."]];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(Z), "RESUMEN");
+  XLSX.writeFile(wb, "Arqueo_" + S.periodo.replace(/\s+/g, "_") + "_resultados.xlsx");
+};
+</script>
+</body>
+</html>

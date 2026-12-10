@@ -34,7 +34,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.4"
+Public Const VERSION_MACRO As String = "6.4.1"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -52,6 +52,7 @@ Private Const H_MOV As String = "MOVIMIENTOS"
 Private Const FILA_CAB As Long = 5                 ' fila de encabezados
 Private Const FILA_INI As Long = 6                 ' primera fila de datos
 Private Const NDAT As Long = 17                    ' columnas A:Q de Contabilidad
+Private Const C_T As Long = 2                    ' T: tipo de documento (codificación del GLOBAL)
 Private Const C_DOCTO As Long = 3
 Private Const C_RUT As Long = 5
 Private Const C_FTERM As Long = 9
@@ -906,6 +907,7 @@ End Function
 ' Imprime solo las filas VISIBLES (respeta los filtros) que aún no tienen RESULTADO.
 ' v6.4: la lista sale SIEMPRE ordenada por folio (de menor a mayor), como están las boletas en las cajas, sea cual sea el
 ' orden o el filtro de la hoja; y sin Glosa, Ref., Moneda ni Monto en pesos (no sirven para ubicar la boleta).
+' Incluye la columna T (tipo de documento, codificación del GLOBAL) justo después del Folio, porque se usa en el arqueo.
 '==============================================================================
 Public Sub ImprimirPorArquear()
     Dim wsA As Worksheet, wsP As Worksheet, rv As Range, ar As Range
@@ -970,20 +972,21 @@ Public Sub ImprimirPorArquear()
 
     ' --- Datos de la lista: solo las columnas útiles para buscar el documento (sin Glosa, Ref., Moneda ni Monto en pesos)
     etapa = "preparando los datos"
-    ReDim datos(1 To n, 1 To 9): ReDim alertas(1 To n)
+    ReDim datos(1 To n, 1 To 10): ReDim alertas(1 To n)
     For i = 1 To n
         ri = sel(ord(i))
         datos(i, 1) = a(ri, C_FOLIO)
-        datos(i, 2) = a(ri, C_DOCTO)
-        datos(i, 3) = a(ri, 4)                       ' Emisor
-        datos(i, 4) = a(ri, 7)                       ' Deudor Garantía
-        datos(i, 5) = a(ri, C_FTERM)
-        datos(i, 6) = a(ri, C_ES)
+        datos(i, 2) = a(ri, C_T)                     ' T (tipo de documento, tal como viene en el GLOBAL)
+        datos(i, 3) = a(ri, C_DOCTO)
+        datos(i, 4) = a(ri, 4)                       ' Emisor
+        datos(i, 5) = a(ri, 7)                       ' Deudor Garantía
+        datos(i, 6) = a(ri, C_FTERM)
+        datos(i, 7) = a(ri, C_ES)
         If Txt(a(ri, C_ARQ_ALERTA)) <> "" Then
-            datos(i, 7) = a(ri, C_ARQ_ALERTA)
+            datos(i, 8) = a(ri, C_ARQ_ALERTA)
             nAl = nAl + 1: alertas(nAl) = i
         End If
-        If Txt(a(ri, C_ARQ_OBS)) <> "" Then datos(i, 9) = a(ri, C_ARQ_OBS)
+        If Txt(a(ri, C_ARQ_OBS)) <> "" Then datos(i, 10) = a(ri, C_ARQ_OBS)
     Next i
     Erase sel, ord
     a = Empty
@@ -994,18 +997,18 @@ Public Sub ImprimirPorArquear()
     BorrarHojaImpresion
     Set wsP = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     wsP.Name = HOJA_IMPRESION
-    cab = Array("Folio", "Docto.", "Emisor", "Deudor garantía", "F. término", "Es", "Alerta", "Resultado" & vbLf & "E / NE", "Observación")
-    anchos = Array(10, 12, 21, 29, 11, 4, 31, 11, 21)
-    For j = 0 To 8
+    cab = Array("Folio", "T", "Docto.", "Emisor", "Deudor garantía", "F. término", "Es", "Alerta", "Resultado" & vbLf & "E / NE", "Observación")
+    anchos = Array(10, 4, 12, 21, 28, 11, 4, 29, 11, 20)
+    For j = 0 To 9
         wsP.Cells(1, j + 1).Value2 = cab(j)
         wsP.Columns(j + 1).ColumnWidth = anchos(j)
     Next j
-    EscribirBloques wsP, 2, datos, n, 9
+    EscribirBloques wsP, 2, datos, n, 10
     Erase datos
-    wsP.Range("H2:H" & n + 1).Value2 = vbLf          ' fuerza altura de 2 líneas: espacio para anotar a mano (Resultado)
+    wsP.Range("I2:I" & n + 1).Value2 = vbLf          ' fuerza altura de 2 líneas: espacio para anotar a mano (Resultado)
 
     etapa = "dando formato a la lista"
-    With wsP.Range("A1:I" & n + 1)
+    With wsP.Range("A1:J" & n + 1)
         .Font.Name = "Calibri"
         .Font.Size = 9
         .VerticalAlignment = xlCenter
@@ -1014,7 +1017,7 @@ Public Sub ImprimirPorArquear()
         .Borders.Weight = xlThin
         .Borders.Color = RGB(128, 128, 128)
     End With
-    With wsP.Range("A1:I1")
+    With wsP.Range("A1:J1")
         .Font.Bold = True
         .Font.Color = RGB(255, 255, 255)
         .Interior.Color = RGB(31, 56, 100)
@@ -1022,16 +1025,16 @@ Public Sub ImprimirPorArquear()
     End With
     wsP.Rows(1).RowHeight = 28
     wsP.Range("A2:A" & n + 1).Font.Bold = True
-    wsP.Range("A2:B" & n + 1).HorizontalAlignment = xlCenter
-    wsP.Range("E2:F" & n + 1).HorizontalAlignment = xlCenter
-    wsP.Range("E2:E" & n + 1).NumberFormat = "dd-mm-yyyy"
-    wsP.Range("G2:G" & n + 1).Font.Size = 8          ' Alerta
+    wsP.Range("A2:C" & n + 1).HorizontalAlignment = xlCenter
+    wsP.Range("F2:G" & n + 1).HorizontalAlignment = xlCenter
+    wsP.Range("F2:F" & n + 1).NumberFormat = "dd-mm-yyyy"
+    wsP.Range("H2:H" & n + 1).Font.Size = 8          ' Alerta
     ' Bandas y alertas con formato directo (un formato condicional con fórmula depende del idioma de Excel)
     For i = 1 To n
-        If i Mod 2 = 0 Then wsP.Range(wsP.Cells(i + 1, 1), wsP.Cells(i + 1, 6)).Interior.Color = RGB(242, 242, 242)
+        If i Mod 2 = 0 Then wsP.Range(wsP.Cells(i + 1, 1), wsP.Cells(i + 1, 7)).Interior.Color = RGB(242, 242, 242)
     Next i
     For i = 1 To nAl
-        With wsP.Cells(alertas(i) + 1, 7)
+        With wsP.Cells(alertas(i) + 1, 8)
             .Font.Bold = True
             .Font.Color = RGB(156, 0, 6)
             .Interior.Color = RGB(255, 242, 204)

@@ -2,14 +2,14 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
-## 0. Versión 6.4 (arqueo de noviembre: lista por folio y más limpia)
+## 0. Versión 6.4 / 6.4.1 (arqueo de noviembre: lista por folio y más limpia)
 
 Origen: los chicos buscan las boletas en las cajas **ordenadas por folio** y la lista impresa traía datos que sobran. Pedido: la base que se imprime para el arqueo debe estar **siempre ordenada por folio** y sin Glosa, Ref., Moneda ni Monto en pesos, «cuadrada para imprimir».
 
 | Qué | Cómo queda |
 |---|---|
 | **Orden** | **IMPRIMIR LISTA** sale **siempre por folio, de menor a mayor**, sin importar el orden ni el filtro que tenga la hoja en ese momento. Los folios no numéricos (si algún día hubiera) van al final |
-| **Columnas** | 9: **Folio · Docto. · Emisor · Deudor garantía · F. término · Es · Alerta · Resultado (E / NE) · Observación**. Ya no lleva **Monto en pesos** (Glosa, Ref. y Moneda nunca se imprimían en este botón). Anchos recalculados: la tabla ocupa todo el ancho de la Carta horizontal, con espacio para anotar a mano. El encabezado dice «Orden: por folio» |
+| **Columnas** | 10: **Folio · T · Docto. · Emisor · Deudor garantía · F. término · Es · Alerta · Resultado (E / NE) · Observación**. La **T** (tipo de documento, tal como viene en el GLOBAL) se imprime justo después del Folio: se agregó en la **v6.4.1** porque se usa en el arqueo y no venía en la lista. Ya no lleva **Monto en pesos** (Glosa, Ref. y Moneda nunca se imprimían en este botón). Anchos recalculados: la tabla ocupa todo el ancho de la Carta horizontal, con espacio para anotar a mano. El encabezado dice «Orden: por folio» |
 | **Hoja POR ARQUEAR** | También queda **ordenada por folio** cada vez que se regenera (CARGAR GLOBAL, CONSOLIDAR ARQUEO, PROCESAR BAJAS): lo que anotan en la lista impresa se digita en el mismo orden |
 | **Lo que NO cambia** | Las columnas A:Q de POR ARQUEAR siguen completas: CONSOLIDAR copia Glosa, Ref., Moneda y Monto en pesos a CUSTODIA, y las cifras de INICIO e INFORMES las usan. Solo cambia lo que **se imprime** |
 
@@ -18,6 +18,8 @@ Origen: los chicos buscan las boletas en las cajas **ordenadas por folio** y la 
 **Verificación (sin Excel):** `verificar_xlsm.py` con 5 comprobaciones nuevas (112 en total, todo OK) y analizador del módulo en 0 observaciones; la maqueta `maqueta_impresion.py` reproduce el orden de la macro (Shell sort) con las 553 filas reales de noviembre —de 20.762 a 824.709— y genera la hoja (28 páginas Carta horizontal). **Pendiente:** probarlo en Excel real (`PRUEBAS_V6.md`, A02).
 
 **Cómo aplicarlo en un libro que ya está en uso** (por ejemplo el de noviembre, con la GLOBAL cargada y marcas hechas) **sin perder nada:** ver `MANUAL.md` §7. No reemplaces tu archivo de trabajo por el `.xlsm` nuevo: ese parte de la carga de octubre.
+
+**Prototipo de app para el arqueo (aparte del Excel):** `app_arqueo/ARQUEO_APP.html` (ver `app_arqueo/LEEME.md`). Un solo archivo que corre en Chrome/Edge sin internet: lee el libro de control y la BASE GLOBAL, arma POR ARQUEAR con las mismas reglas del macro, imprime la lista por folio (con la T), permite marcar ENCONTRADO / NO ENCONTRADO con el teclado, muestra qué pasará al consolidar (incidencias que se resuelven, se actualizan o son nuevas) y exporta los resultados. **No escribe en el Excel**, que sigue siendo el registro oficial. Probada con los archivos reales de noviembre en un navegador sin pantalla (553 por arquear, 44 incidencias, marcas, consolidación, exportación e impresión de 548 filas); **falta probarla en el computador de la oficina**.
 
 ## 0a. Versión 6.3 (velocidad: sacar una boleta en segundos y apertura medida)
 

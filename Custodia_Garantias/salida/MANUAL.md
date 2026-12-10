@@ -1,4 +1,4 @@
-# Manual — Control de Custodia de Garantías (versión 6.4)
+# Manual — Control de Custodia de Garantías (versión 6.4.1)
 
 > **La idea en una línea:** cada boleta está en **un solo lugar**: `EN CUSTODIA` (cajas fuertes) · `PARA DEVOLUCIÓN` (fuera de custodia, en archivadores ordenados por RUT del deudor, esperando al cliente) · `HISTORIAL BAJAS` (ya salió: retirada, cobrada, etc.).
 > Todo se opera con botones desde **INICIO**. Las hojas están protegidas (clave `tesoreria`) y no tienen fórmulas: todo lo hacen las macros.
@@ -67,7 +67,7 @@
 ## 3. Fin de mes — zona «ARQUEO Y CIERRE DE MES» de INICIO (en orden)
 
 1. **CARGAR GLOBAL DEL MES:** elige el Excel de Contabilidad e indica el período. La GLOBAL nunca se modifica. Se cruza por folio contra CUSTODIA, PARA DEVOLUCIÓN y la bitácora; en **POR ARQUEAR** y **BAJAS** queda solo lo que ninguna explica.
-2. **ARQUEAR:** en POR ARQUEAR presiona **IMPRIMIR LISTA** y llévala a las cajas: sale **ordenada por folio** (como están las boletas) con Folio, Docto., Emisor, Deudor, F. término, Es, Alerta y espacio para anotar **E / NE** y la observación. Luego marca en la hoja la columna RESULTADO: ENCONTRADO / NO ENCONTRADO (la hoja también queda ordenada por folio).
+2. **ARQUEAR:** en POR ARQUEAR presiona **IMPRIMIR LISTA** y llévala a las cajas: sale **ordenada por folio** (como están las boletas) con Folio, **T**, Docto., Emisor, Deudor, F. término, Es, Alerta y espacio para anotar **E / NE** y la observación. Luego marca en la hoja la columna RESULTADO: ENCONTRADO / NO ENCONTRADO (la hoja también queda ordenada por folio).
    - **Las incidencias vigentes** (por ejemplo las 44 de octubre) **vuelven cada mes** a esta lista con la alerta «INCIDENCIA PREVIA»: se marcan igual que las demás. **ENCONTRADO** → entra a CUSTODIA y su incidencia queda RESUELTA. **NO ENCONTRADO** → **se actualiza la misma incidencia** (nuevo período revisado y tu observación se suma al detalle): **no se duplica**. Si la dejas sin marcar, sigue pendiente y su incidencia no se revisa este mes.
 3. **CONSOLIDAR ARQUEO:** los ENCONTRADOS pasan a CUSTODIA; los NO ENCONTRADOS quedan en INCIDENCIAS.
 4. **REVISAR BAJAS:** lo que está en CUSTODIA, Contabilidad ya no informa y no hay correo que lo explique: elige el motivo y **PROCESAR BAJAS**.
