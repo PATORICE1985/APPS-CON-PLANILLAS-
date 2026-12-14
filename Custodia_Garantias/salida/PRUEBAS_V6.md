@@ -27,7 +27,7 @@
 | A03.13 | En una fila cualquiera borra V y escribe solo un **.**; presiona **REVISAR** | X en rojo «FALTA: presiona ARMAR FUNDAMENTOS». Al presionar ARMAR FUNDAMENTOS (responde **No** si pregunta) el texto vuelve a armarse solo |
 | A03.14 | Si en V o W de una fila escribes tu propio texto y vuelves a presionar PREPARAR CORREO | El informe usa **tu** texto en ese documento (la Solicitud distinta aparece en «Antecedentes» como «Solicitud específica: …») |
 
-## A05. Libro anterior a la v6.5 con macros nuevas — prueba de la v6.5.5 (hacer en una COPIA)
+## A05. Libro anterior a la v6.5 con macros nuevas — prueba de la v6.5.5 / v6.5.6 (hacer en una COPIA)
 
 | N° | Haz esto | Debe pasar |
 |---|---|---|
@@ -36,6 +36,8 @@
 | A05.3 | Ve a **INCIDENCIAS** | Mismas incidencias de antes (cantidad, folios, estado); a la derecha, columnas V:Z y, arriba, los 4 botones (más INICIO y BUSCAR FOLIO) |
 | A05.4 | Cierra sin guardar y vuelve a abrir | Sin mensajes (ya está instalado); se instalan además la lista INCORPORACIÓN en REGISTRAR y el botón IMPRIMIR BAJAS en BAJAS, si faltaban |
 | A05.5 | Escribe el correo de Garantías en **G4** y presiona **ARMAR FUNDAMENTOS** y luego **REVISAR** | Fundamento y Solicitud escritos en las incidencias VIGENTES; columna X «LISTA» o «FALTA …» |
+| A05.6 | (v6.5.6, Excel en español) Tras A05.1 revisa que el mensaje **no** diga «Paso en que falló». Si dice «Algunos detalles de presentación no se pudieron aplicar», copia esa lista | Ningún error (5). Con REVISAR, la columna X queda **verde** (LISTA) o **roja** (FALTA …) con formato directo |
+| A05.7 | (v6.5.6) Borra a mano uno de los 4 botones nuevos, guarda, cierra y abre | Al abrir se vuelve a crear solo el botón que falta, sin duplicar los demás |
 
 ## A04. Bajas: lista para imprimir — prueba nueva de la v6.5.4 (hacer en una COPIA)
 

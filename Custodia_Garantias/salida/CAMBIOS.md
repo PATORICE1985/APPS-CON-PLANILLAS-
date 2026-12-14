@@ -2,6 +2,20 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
+## 0. Versión 6.5.6 (corrige el error (5) al instalar las columnas de INCIDENCIAS en Excel en español)
+
+Origen: al abrir el libro v6.5.5, Excel mostró «No se pudo preparar la hoja INCIDENCIAS para Garantías · Paso en que falló: dando formato a V:Z · (5) Argumento o llamada a procedimiento no válida». La causa probable es de **idioma**: el instalador creaba, por macro, un formato condicional con una fórmula en inglés (`LEFT($X6,5)="FALTA"`) y Excel en español no la acepta. Es el mismo problema que ya se había corregido en IMPRIMIR LISTA (v4.0.1); se repitió porque ese instalador nunca se había ejecutado en un Excel real. (No se pudo reproducir aquí sin Excel: la causa es la más probable, no está confirmada; por eso el instalador ahora no depende de ella.)
+
+| Qué | Cómo queda |
+|---|---|
+| Colores de la columna X | **Ninguna macro crea formatos condicionales con fórmula.** REVISAR y ARMAR FUNDAMENTOS pintan la columna X con **formato directo** (LISTA verde, FALTA rojo). Los libros armados con la v6.5 siguen trayendo además su formato condicional dentro del archivo. |
+| Orden del instalador | Primero lo **esencial** (encabezados V5:Z5, destinatario G4, 4 botones) y recién después la **presentación** (formato de filas, filtro, texto de ayuda). Si Excel no acepta un detalle de presentación, se anota un aviso (con su error) y se sigue: ya no detiene la instalación. |
+| «¿Ya está instalado?» | Antes bastaba con ver los encabezados V5 y Z5: si una instalación a medias se guardaba, los botones nunca se creaban. Ahora exige **encabezados Y los 4 botones**; lo que falte se completa solo (no duplica lo que ya existe). |
+| Si algo falla | El mensaje indica el **paso exacto** (por ejemplo «creando el botón REVISAR») y pide **no guardar** el libro. La copia de seguridad previa queda en `Respaldos`. |
+| Datos | Sin cambios: las incidencias (columnas A:U) no se tocan; `actualizar_macros.py` solo reemplaza `xl/vbaProject.bin`. |
+
+- Verificación: `verificar_xlsm.py` agrega 4 comprobaciones (sin formatos condicionales por macro, «instalado» exige botones, orden esencial → presentación, pintado directo de X); lint 0 observaciones; oráculo 29 pruebas OK. **Pendiente: probar en Excel real** (PRUEBAS_V6 A05).
+
 ## 0. Versión 6.5.5 (las columnas y botones de INCIDENCIAS se instalan solos en libros anteriores; sin perder datos)
 
 Origen: el libro de trabajo de noviembre seguía con las macros **v6.4.1**: la hoja INCIDENCIAS no tenía las columnas V:Z ni los botones para informar a Garantías (ARMAR FUNDAMENTOS · REVISAR · PREPARAR CORREO · MARCAR COMO ENVIADA), aunque las 44 incidencias estaban completas. La función existía desde la v6.5, pero en un libro anterior solo se instalaba ejecutando a mano `InstalarIncidenciasGarantias` (Alt + F8), un paso fácil de pasar por alto. **No se había perdido ningún dato.**

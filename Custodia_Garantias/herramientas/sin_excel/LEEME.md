@@ -16,5 +16,5 @@ python3 -W ignore -I verificar_xlsm.py ORIGINAL.xlsx ../../salida/src/modCustodi
   proyecto real creado por Excel: `modelo_vbaProject.bin` (de los ejemplos de XlsxWriter, licencia BSD-2).
 - Verificado con lectores independientes (parser propio, `olevba` y LibreOffice). **Pendiente: abrirlo en Excel real** (ver `salida/PRUEBAS_V6.md`).
 
-- **actualizar_macros.py** (v6.5.5): pone las macros nuevas en una **copia de un libro que ya está en uso** (con sus datos), sin Excel: reemplaza solo `xl/vbaProject.bin` y comprueba que todo lo demás quedó byte a byte igual. `python3 -W ignore -I actualizar_macros.py libro_en_uso.xlsm ../../salida/src/modCustodia.bas modelo_vbaProject.bin libro_actualizado.xlsm`
+- **actualizar_macros.py** (v6.5.6): pone las macros nuevas en una **copia de un libro que ya está en uso** (con sus datos), sin Excel: reemplaza solo `xl/vbaProject.bin` y comprueba que todo lo demás quedó byte a byte igual. `python3 -W ignore -I actualizar_macros.py libro_en_uso.xlsm ../../salida/src/modCustodia.bas modelo_vbaProject.bin libro_actualizado.xlsm`
 - **inicio_diseno.py** (v6.1): arma la portada INICIO desde cero (estilos, hoja, botones como formas con macro y las direcciones de celda `K_*` que usa el VBA). Para cambiar colores, textos o posiciones de la portada se edita ahí; `verificar_xlsm.py` comprueba que el VBA y la portada sigan alineados.

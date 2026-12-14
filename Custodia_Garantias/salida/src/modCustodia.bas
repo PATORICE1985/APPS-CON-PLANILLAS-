@@ -35,7 +35,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.5.5"
+Public Const VERSION_MACRO As String = "6.5.6"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -247,6 +247,7 @@ Public gUltimoMensaje As String        ' último mensaje mostrado (para las prueb
 Public gUltimoRespaldo As String       ' ruta del último respaldo creado
 Public gRespDia As Double             ' fecha (día) del último respaldo hecho por REGISTRAR o ENTREGAR
 Private mTUlt As Double, mTSum As Double, mTEtapas As String   ' cronómetro por etapas (se muestra al terminar REGISTRAR)
+Private avisosInstal As String                 ' v6.5.6: pasos de presentación que Excel no aceptó al instalar INCIDENCIAS (no detienen nada)
 Public gPruebaPdf As String            ' si no está vacío, ImprimirPorArquear exporta a este PDF en vez de abrir la vista previa
 
 '==============================================================================
@@ -261,7 +262,7 @@ Public Sub AlAbrir()
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
     AsegurarTipoIncorporacion                      ' v6.5.3: la lista de Tipo de REGISTRAR dice INCORPORACIÓN (libros anteriores: se actualiza sola)
     AsegurarBotonImprimirBajas                     ' v6.5.4: botón IMPRIMIR BAJAS en la hoja BAJAS (libros anteriores: se agrega solo)
-    InstalarIncidenciasAlAbrir                     ' v6.5.5: columnas V:Z y botones de INCIDENCIAS en libros anteriores a la v6.5 (con copia de seguridad y comprobación)
+    InstalarIncidenciasAlAbrir                     ' v6.5.5/v6.5.6: columnas V:Z y botones de INCIDENCIAS en libros anteriores a la v6.5 (con copia de seguridad y comprobación)
     Application.EnableEvents = True                ' las hojas REGISTRAR y ENTREGAR usan un evento para mostrar los datos del folio
     Application.Goto Hoja(H_INICIO).Range("A1"), True
     Application.ScreenUpdating = True
@@ -1450,7 +1451,7 @@ Private Sub InstalarIncidenciasAlAbrir()
 
     On Error GoTo Fallo
     Set ws = Hoja(H_INC)
-    If Txt(ws.Cells(5, C_INC_FUND).Value2) <> "" And Txt(ws.Cells(5, C_INC_RESP).Value2) <> "" Then Exit Sub      ' ya está instalado
+    If IncidenciasInstaladas(ws) Then Exit Sub                                  ' ya está instalado (columnas V:Z y los 4 botones)
     nI = NumFilas(ws)
     If nI > 0 Then antes = ws.Range(ws.Cells(FILA_INI, 1), ws.Cells(FILA_INI + nI - 1, C_INC_ESTADO)).Value2
     If Not Respaldo("antes_instalar_incidencias", ruta) Then Exit Sub          ' sin copia de seguridad no se toca nada (Respaldo ya avisó)
@@ -1473,7 +1474,7 @@ Private Sub InstalarIncidenciasAlAbrir()
             "   • 4 botones: ARMAR FUNDAMENTOS · REVISAR · PREPARAR CORREO A GARANTÍAS · MARCAR COMO ENVIADA" & vbCrLf & vbCrLf & _
             "Comprobado: las " & nI & " incidencias quedaron exactamente iguales (no se modificó ningún dato)." & vbCrLf & _
             "Copia de seguridad previa: " & ruta & vbCrLf & vbCrLf & _
-            "Siguiente paso: escribe el correo de Garantías en G4 y presiona ARMAR FUNDAMENTOS. Guarda el libro (Ctrl+G).", vbInformation, "Incidencias para Garantías · v" & VERSION_MACRO
+            "Siguiente paso: escribe el correo de Garantías en G4 y presiona ARMAR FUNDAMENTOS. Guarda el libro (Ctrl+G)." & TextoAvisosInstal(), vbInformation, "Incidencias para Garantías · v" & VERSION_MACRO
     Else
         Msj "ATENCIÓN: la hoja INCIDENCIAS quedó con las columnas y botones nuevos, pero la comprobación encontró " & difs & " celda(s) distintas en las incidencias." & vbCrLf & vbCrLf & _
             "No guardes el libro. Ciérralo sin guardar y abre la copia de seguridad:" & vbCrLf & ruta & vbCrLf & vbCrLf & "Avísame y lo reviso.", vbCritical, "Incidencias para Garantías · v" & VERSION_MACRO
@@ -1487,7 +1488,7 @@ Fallo:
     Application.ScreenUpdating = True
     ProtegerTodas
     Msj "No se pudo preparar la hoja INCIDENCIAS al abrir el libro." & vbCrLf & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
-        "No se cambió ninguna incidencia." & IIf(ruta <> "", vbCrLf & "Copia de seguridad previa: " & ruta, ""), vbExclamation, "Incidencias para Garantías · v" & VERSION_MACRO
+        "No se cambió ninguna incidencia. NO guardes el libro: ciérralo sin guardar." & IIf(ruta <> "", vbCrLf & "Copia de seguridad previa: " & ruta, ""), vbExclamation, "Incidencias para Garantías · v" & VERSION_MACRO
 End Sub
 
 '==============================================================================
@@ -1729,6 +1730,7 @@ Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef falta(
     If Right$(detMotivos, 2) = vbCrLf Then detMotivos = Left$(detMotivos, Len(detMotivos) - 2)
     Desproteger wsI
     wsI.Cells(FILA_INI, C_INC_LISTA).Resize(nI, 1).Value2 = vX
+    PintarColumnaLista wsI, nI
     Proteger wsI
     If mostrar Then
         Msj "Revisión de INCIDENCIAS (vigentes: " & (nListas + nFalta) & ")" & vbCrLf & vbCrLf & _
@@ -1738,34 +1740,110 @@ Private Sub AplicarRevision(ByRef inc As Variant, ByVal nI As Long, ByRef falta(
     End If
 End Sub
 
-' Formato de las columnas V:Z en las filas de datos (también en las incidencias nuevas que agrega CONSOLIDAR): se escriben V, W, Y y Z; X la llena la macro
+' v6.5.6: colorea la columna X con FORMATO DIRECTO (verde = LISTA, rojo = FALTA). No usa formato condicional con fórmula: en Excel en español
+' una fórmula en inglés (LEFT) escrita por macro da el error (5) "Argumento o llamada a procedimiento no válida" (lo mismo que pasó en la v4.0.1).
+' Los libros armados con la v6.5 además traen el formato condicional dentro del archivo; los dos conviven sin problema.
+Private Sub PintarColumnaLista(ws As Worksheet, ByVal nI As Long)
+    Dim r As Long, celda As Range, s As String
+    On Error Resume Next
+    For r = 1 To nI
+        Set celda = ws.Cells(FILA_INI + r - 1, C_INC_LISTA)
+        s = Txt(celda.Value2)
+        If s = "LISTA" Then
+            celda.Interior.Color = RGB(198, 239, 206): celda.Font.Color = RGB(0, 97, 0): celda.Font.Bold = True
+        ElseIf Left$(s, 5) = "FALTA" Then
+            celda.Interior.Color = RGB(255, 199, 206): celda.Font.Color = RGB(156, 0, 6): celda.Font.Bold = True
+        Else
+            celda.Interior.Pattern = xlNone: celda.Font.ColorIndex = xlAutomatic: celda.Font.Bold = False
+        End If
+    Next r
+End Sub
+
+' v6.5.6: anota (sin detener nada) un paso de presentación que Excel no aceptó, con su error, y limpia el error
+Private Sub AnotarAviso(ByVal paso As String)
+    avisosInstal = avisosInstal & "   • " & paso & " (error " & Err.Number & ": " & Err.Description & ")" & vbCrLf
+    Err.Clear
+End Sub
+
+' v6.5.6: texto con los avisos de presentación del instalador (vacío si todo se aplicó)
+Private Function TextoAvisosInstal() As String
+    If avisosInstal = "" Then Exit Function
+    TextoAvisosInstal = vbCrLf & vbCrLf & "Algunos detalles de presentación no se pudieron aplicar (no afectan los datos, las columnas ni los botones):" & vbCrLf & avisosInstal
+End Function
+
+' v6.5.6: ¿el rango ya está combinado? (si el rango está combinado a medias, MergeCells devuelve Null)
+Private Function EstaCombinada(rg As Range) As Boolean
+    Dim v As Variant
+    v = rg.MergeCells
+    If IsNull(v) Then Exit Function
+    EstaCombinada = CBool(v)
+End Function
+
+' v6.5.6: ¿INCIDENCIAS ya tiene las columnas V:Z Y los 4 botones? (en la v6.5.5 bastaba con ver los encabezados: si una instalación a medias se
+' guardaba, nunca se terminaba de instalar). Es Verdadero solo si están los dos encabezados y está cada uno de los 4 botones.
+Private Function IncidenciasInstaladas(ws As Worksheet) As Boolean
+    Dim macros As Variant, i As Long, sh As Object, hay As Boolean
+    If Txt(ws.Cells(5, C_INC_FUND).Value2) = "" Then Exit Function
+    If Txt(ws.Cells(5, C_INC_RESP).Value2) = "" Then Exit Function
+    macros = Array("ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias")
+    For i = 0 To 3
+        hay = False
+        For Each sh In ws.Shapes
+            If sh.Type = 8 Then
+                If InStr(1, sh.OnAction, CStr(macros(i)), vbTextCompare) > 0 Then hay = True
+            End If
+        Next sh
+        If Not hay Then Exit Function
+    Next i
+    IncidenciasInstaladas = True
+End Function
+
+' Formato de las columnas V:Z en las filas de datos (también en las incidencias nuevas que agrega CONSOLIDAR): se escriben V, W, Y y Z; X la llena la macro.
+' Es solo presentación: si Excel no acepta una propiedad, se anota el aviso y se sigue con las demás (nunca detiene el proceso).
 Private Sub FormatoColumnasGarantias(ByVal ws As Worksheet, ByVal nI As Long)
-    Dim c As Long, rg As Range, fuente As String, tam As Double
+    Dim c As Long, rg As Range, fuente As String, tam As Double, col As String
     If nI < 1 Then Exit Sub
+    On Error Resume Next
     fuente = ws.Cells(FILA_INI, C_INC_ESTADO).Font.Name: tam = ws.Cells(FILA_INI, C_INC_ESTADO).Font.Size
+    If Err.Number <> 0 Or fuente = "" Or tam <= 0 Then
+        Err.Clear
+        fuente = ThisWorkbook.Styles("Normal").Font.Name: tam = ThisWorkbook.Styles("Normal").Font.Size
+        If Err.Number <> 0 Or fuente = "" Or tam <= 0 Then Err.Clear: fuente = "Calibri": tam = 10
+    End If
     For c = C_INC_FUND To C_INC_RESP
+        col = Chr$(64 + c)
         Set rg = ws.Range(ws.Cells(FILA_INI, c), ws.Cells(FILA_INI + nI - 1, c))
         rg.Font.Name = fuente: rg.Font.Size = tam
-        rg.Borders.LineStyle = xlContinuous: rg.Borders.Color = RGB(217, 217, 217)
+        If Err.Number <> 0 Then AnotarAviso "tipo de letra de la columna " & col
+        rg.Borders.LineStyle = xlContinuous
+        If Err.Number <> 0 Then AnotarAviso "bordes de la columna " & col
+        rg.Borders.Color = RGB(217, 217, 217)
+        If Err.Number <> 0 Then AnotarAviso "color de los bordes de la columna " & col
         rg.WrapText = True: rg.VerticalAlignment = xlTop
+        If Err.Number <> 0 Then AnotarAviso "ajuste de texto de la columna " & col
         If c = C_INC_LISTA Then
             rg.Interior.Pattern = xlNone: rg.Locked = True: rg.HorizontalAlignment = xlCenter
         Else
             rg.Interior.Color = RGB(255, 249, 230): rg.Locked = False
             rg.HorizontalAlignment = IIf(c = C_INC_ENVIADA, xlCenter, xlLeft)
         End If
+        If Err.Number <> 0 Then AnotarAviso "relleno y bloqueo de la columna " & col
     Next c
     ws.Range(ws.Cells(FILA_INI, C_INC_ENVIADA), ws.Cells(FILA_INI + nI - 1, C_INC_ENVIADA)).NumberFormat = "dd-mm-yyyy"
+    If Err.Number <> 0 Then AnotarAviso "formato de fecha de la columna Y"
 End Sub
 
-' Deja lista la hoja INCIDENCIAS de un libro anterior a la v6.5: columnas V:Z, destinatario en G4, colores de X y los 4 botones.
+' Deja lista la hoja INCIDENCIAS de un libro anterior a la v6.5: columnas V:Z, destinatario en G4 y los 4 botones.
 ' Los libros armados con la v6.5 ya vienen así (no hace nada). Se puede repetir sin riesgo: lo que ya existe no se duplica.
+' v6.5.6: lo ESENCIAL (encabezados, destinatario y botones) se hace primero y, si falla, avisa el paso exacto. Lo demás es presentación
+' (formato de filas, filtro, texto de ayuda): si Excel no lo acepta se anota un aviso y se sigue. NO crea formatos condicionales con fórmula.
 Private Function AsegurarColumnasGarantias() As Boolean
     Dim ws As Worksheet, cab As Variant, anch As Variant, i As Long, nI As Long, sh As Object, xIzq As Double, arriba As Double, alto As Double
     Dim macros As Variant, textos As Variant, anchos As Variant, hay As Boolean, etapa As String, numErr As Long, msgErr As String, ref As Range
 
     Set ws = Hoja(H_INC)
-    If Txt(ws.Cells(5, C_INC_FUND).Value2) <> "" And Txt(ws.Cells(5, C_INC_RESP).Value2) <> "" Then
+    avisosInstal = ""
+    If IncidenciasInstaladas(ws) Then
         AsegurarColumnasGarantias = True
         Exit Function
     End If
@@ -1776,6 +1854,7 @@ Private Function AsegurarColumnasGarantias() As Boolean
     cab = Array("Fundamento (automático; se puede editar)", "Solicitud a Garantías (propuesta; se puede editar)", "¿Lista para enviar?", "Enviada a Garantías (fecha)", "Respuesta de Garantías")
     anch = Array(80.7, 50.7, 24.7, 14.7, 40.7)
     Set ref = ws.Cells(5, C_INC_ESTADO)
+    etapa = "escribiendo los encabezados V5:Z5"
     For i = 0 To 4
         With ws.Cells(5, C_INC_FUND + i)
             .Value2 = cab(i)
@@ -1790,32 +1869,15 @@ Private Function AsegurarColumnasGarantias() As Boolean
     etapa = "escribiendo la fila del destinatario (G4)"
     ws.Rows(4).RowHeight = 21
     With ws.Range("A4:F4")
-        .Merge
+        If Not EstaCombinada(ws.Range("A4:F4")) Then .Merge
         .Value2 = "Enviar a (correo de Garantías; si son varios, sepáralos con ;):"
         .Interior.Color = RGB(247, 249, 252): .Font.Color = RGB(31, 56, 100): .VerticalAlignment = xlCenter: .IndentLevel = 1
     End With
     With ws.Range(CELDA_PARA).Resize(1, 5)
-        .Merge
+        If Not EstaCombinada(ws.Range(CELDA_PARA).Resize(1, 5)) Then .Merge
         .Interior.Color = RGB(255, 249, 230): .Locked = False: .VerticalAlignment = xlCenter
         .Borders.LineStyle = xlContinuous: .Borders.Color = RGB(191, 191, 191)
     End With
-
-    etapa = "dando formato a V:Z"
-    nI = NumFilas(ws)
-    FormatoColumnasGarantias ws, nI
-    With ws.Range(ws.Cells(FILA_INI, C_INC_LISTA), ws.Cells(100000, C_INC_LISTA)).FormatConditions
-        .Delete
-        With .Add(Type:=xlCellValue, Operator:=xlEqual, Formula1:="=""LISTA""")
-            .Interior.Color = RGB(198, 239, 206): .Font.Color = RGB(0, 97, 0): .Font.Bold = True
-        End With
-        With .Add(Type:=xlExpression, Formula1:="=LEFT($X6,5)=""FALTA""")
-            .Interior.Color = RGB(255, 199, 206): .Font.Color = RGB(156, 0, 6): .Font.Bold = True
-        End With
-    End With
-    AplicarFiltro ws, NC_INC_EXT
-    If InStr(1, Txt(ws.Range("A2").Value2), "PARA INFORMAR A GARANTÍAS", vbBinaryCompare) = 0 Then
-        ws.Range("A2").Value2 = Txt(ws.Range("A2").Value2) & "  PARA INFORMAR A GARANTÍAS usa las columnas V:Z y los botones: ARMAR FUNDAMENTOS > REVISAR > PREPARAR CORREO (escribe antes su correo en G4) > MARCAR COMO ENVIADA."
-    End If
 
     etapa = "creando los botones"
     macros = Array("ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias")
@@ -1829,6 +1891,7 @@ Private Function AsegurarColumnasGarantias() As Boolean
     Next sh
     arriba = ws.Rows(3).Top + 3: alto = ws.Rows(3).Height - 6
     For i = 0 To 3
+        etapa = "creando el botón " & textos(i)
         hay = False
         For Each sh In ws.Shapes
             If sh.Type = 8 Then
@@ -1845,6 +1908,21 @@ Private Function AsegurarColumnasGarantias() As Boolean
         End If
         xIzq = xIzq + anchos(i) + 6
     Next i
+
+    ' ---- Desde aquí es solo presentación: nada de esto detiene la instalación (las columnas y los botones ya quedaron listos) ----
+    etapa = "dando formato a V:Z"
+    On Error Resume Next
+    nI = NumFilas(ws)
+    If Err.Number <> 0 Then AnotarAviso "contar las incidencias": nI = 0
+    On Error GoTo Fallo
+    FormatoColumnasGarantias ws, nI                                   ' anota sus propios avisos
+    AplicarFiltro ws, NC_INC_EXT                                      ' tiene su propio manejo de errores
+    On Error Resume Next
+    If InStr(1, Txt(ws.Range("A2").Value2), "PARA INFORMAR A GARANTÍAS", vbBinaryCompare) = 0 Then
+        ws.Range("A2").Value2 = Txt(ws.Range("A2").Value2) & "  PARA INFORMAR A GARANTÍAS usa las columnas V:Z y los botones: ARMAR FUNDAMENTOS > REVISAR > PREPARAR CORREO (escribe antes su correo en G4) > MARCAR COMO ENVIADA."
+    End If
+    If Err.Number <> 0 Then AnotarAviso "texto de ayuda en A2"
+    On Error GoTo Fallo
     Application.DisplayAlerts = True
     Proteger ws
     AsegurarColumnasGarantias = True
@@ -1856,17 +1934,18 @@ Fallo:
     Application.DisplayAlerts = True
     Proteger ws
     Msj "No se pudo preparar la hoja INCIDENCIAS para Garantías." & vbCrLf & vbCrLf & "Paso en que falló: " & etapa & vbCrLf & _
-        "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & "No se cambió ninguna incidencia ni ningún dato.", vbCritical, "Error · v" & VERSION_MACRO
+        "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & "No se cambió ninguna incidencia ni ningún dato (columnas A:U)." & vbCrLf & _
+        "NO guardes el libro: ciérralo sin guardar y avísame con este mensaje.", vbCritical, "Error · v" & VERSION_MACRO
 End Function
 
 ' Para libros anteriores a la v6.5: agrega a INCIDENCIAS las columnas V:Z, el destinatario (G4) y los 4 botones. Se puede repetir sin riesgo.
 Public Sub InstalarIncidenciasGarantias()
     Dim yaEstaba As Boolean
-    yaEstaba = (Txt(Hoja(H_INC).Cells(5, C_INC_FUND).Value2) <> "" And Txt(Hoja(H_INC).Cells(5, C_INC_RESP).Value2) <> "")
+    yaEstaba = IncidenciasInstaladas(Hoja(H_INC))
     If Not AsegurarColumnasGarantias() Then Exit Sub
     Msj IIf(yaEstaba, "La hoja INCIDENCIAS ya estaba lista para Garantías: no se cambió nada.", _
             "Listo: la hoja INCIDENCIAS ahora tiene las columnas V:Z, el destinatario en G4 y los 4 botones (ARMAR FUNDAMENTOS · REVISAR · PREPARAR CORREO A GARANTÍAS · MARCAR COMO ENVIADA)." & vbCrLf & vbCrLf & _
-            "No se tocó ninguna incidencia. Siguiente paso: escribe el correo de Garantías en G4 y presiona ARMAR FUNDAMENTOS."), vbInformation, "Incidencias para Garantías · v" & VERSION_MACRO
+            "No se tocó ninguna incidencia. Siguiente paso: escribe el correo de Garantías en G4 y presiona ARMAR FUNDAMENTOS." & TextoAvisosInstal()), vbInformation, "Incidencias para Garantías · v" & VERSION_MACRO
 End Sub
 
 ' BOTÓN 1 · ARMAR FUNDAMENTOS

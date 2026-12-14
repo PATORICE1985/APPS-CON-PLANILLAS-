@@ -169,7 +169,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.5.5"' in fuente_bas, "el módulo es la v6.5.5 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5.6"' in fuente_bas, "el módulo es la v6.5.6 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
 _cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
 chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
@@ -244,6 +244,25 @@ _ii_t = _ii.group(0) if _ii else ""
 chk(_ii and _aa2 and "InstalarIncidenciasAlAbrir" in _aa2.group(0) and _ii_t.index('Respaldo("antes_instalar_incidencias"') < _ii_t.index("AsegurarColumnasGarantias()")
     and "If Not Respaldo(" in _ii_t and "Txt(antes(r, c)) <> Txt(despues(r, c))" in _ii_t and "las \" & nI & \" incidencias quedaron exactamente iguales" in _ii_t.replace('" & nI & "', '\" & nI & \"'),
     "módulo: AlAbrir instala INCIDENCIAS Garantías solo en libros anteriores: antes guarda copia de seguridad (si falla, no cambia nada) y después compara las incidencias celda por celda")
+# --- v6.5.6: el instalador de INCIDENCIAS NO crea formatos condicionales con fórmula (en Excel en español da el error 5, como en la v4.0.1),
+#     solo da por instalado el libro si están las columnas Y los 4 botones, y lo que es presentación no detiene la instalación
+_ac = re.search(r"^Private Function AsegurarColumnasGarantias\(\).*?^End Function", fuente_bas, re.M | re.S)
+_ac_t = _ac.group(0) if _ac else ""
+_ci = re.search(r"^Private Function IncidenciasInstaladas\(.*?^End Function", fuente_bas, re.M | re.S)
+_ci_t = _ci.group(0) if _ci else ""
+chk("FormatConditions" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas) and "xlExpression" not in re.sub(r"(?m)^\s*'.*$", "", fuente_bas),
+    "módulo: ninguna macro crea formatos condicionales con fórmula (dependen del idioma de Excel: error 5 en Excel en español)")
+chk(_ci and all(m_ in _ci_t for m_ in ("ArmarFundamentos", "RevisarIncidencias", "PrepararCorreoGarantias", "MarcarEnviadaGarantias", "sh.OnAction"))
+    and "IncidenciasInstaladas(ws)" in _ac_t and "IncidenciasInstaladas(ws)" in _ii_t and "IncidenciasInstaladas(Hoja(H_INC))" in fuente_bas,
+    "módulo: INCIDENCIAS se da por instalada solo si están los encabezados V5:Z5 Y los 4 botones (una instalación a medias se completa sola)")
+chk(_ac_t.index("etapa = \"escribiendo los encabezados V5:Z5\"") < _ac_t.index("etapa = \"escribiendo la fila del destinatario (G4)\"") < _ac_t.index("etapa = \"creando el botón \"")
+    < _ac_t.index("FormatoColumnasGarantias ws, nI") < _ac_t.index("AplicarFiltro ws, NC_INC_EXT") and "AnotarAviso" in _ac_t and "TextoAvisosInstal()" in _ii_t,
+    "módulo: el instalador hace primero lo esencial (encabezados, G4, botones) y después la presentación, que anota avisos y no detiene la instalación")
+_pc = re.search(r"^Private Sub PintarColumnaLista\(.*?^End Sub", fuente_bas, re.M | re.S)
+_ar = re.search(r"^Private Sub AplicarRevision\(.*?^End Sub", fuente_bas, re.M | re.S)
+chk(_pc and _ar and "RGB(198, 239, 206)" in _pc.group(0) and "RGB(255, 199, 206)" in _pc.group(0) and "PintarColumnaLista wsI, nI" in _ar.group(0)
+    and _ar.group(0).index("Value2 = vX") < _ar.group(0).index("PintarColumnaLista wsI, nI"),
+    "módulo: REVISAR / ARMAR FUNDAMENTOS pintan la columna X (LISTA verde, FALTA rojo) con formato directo, sin formato condicional por macro")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 
