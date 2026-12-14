@@ -169,7 +169,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.5.2"' in fuente_bas, "el módulo es la v6.5.2 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5.3"' in fuente_bas, "el módulo es la v6.5.3 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
 _cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
 chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
@@ -196,6 +196,24 @@ chk("refolia" not in _blq.lower() and "refolia" not in _cor.lower(),
 chk("sinDet = (clase(r) = 5)" in _com and 'baseT(r) = "NO HA INGRESADO A TESORERIA"' in _com and "completa la columna Incidencia" not in fuente_bas
     and "escribe tú el Fundamento" not in fuente_bas and "Private Const MIN_TEXTO_INC As Long = 15" in fuente_bas and "Private Function TextoVacio(" in fuente_bas,
     "módulo: la SIN DETALLE se informa como «no ha ingresado a Tesorería» (ya no manda a editar la columna R, protegida) y un '.' cuenta como texto vacío")
+# --- v6.5.3: el tipo de correo «INGRESO» se ve como «INCORPORACIÓN» (la clave interna sigue siendo INGRESO, así que las filas antiguas se entienden igual)
+_m_tc = re.search(r"^Private Function TipoCanon\(.*?^End Function", fuente_bas, re.M | re.S)
+_m_td = re.search(r"^Private Function TipoDisplay\(.*?^End Function", fuente_bas, re.M | re.S)
+chk(_m_tc and _m_td and 'Case "INGRESO", "INCORPORACION": TipoCanon = "INGRESO"' in _m_tc.group(0) and 'Case "INGRESO": TipoDisplay = "INCORPORACIÓN"' in _m_td.group(0),
+    "módulo: TipoCanon entiende INCORPORACIÓN e INGRESO (clave interna INGRESO) y TipoDisplay lo muestra como INCORPORACIÓN")
+_m_as = re.search(r"^Private Sub AsegurarTipoIncorporacion\(\).*?^End Sub", fuente_bas, re.M | re.S)
+_m_ab = re.search(r"^Public Sub AlAbrir\(\).*?^End Sub", fuente_bas, re.M | re.S)
+_tipos_bas = re.search(r'Private Const TIPOS_CORREO As String = "([^"]+)"', fuente_bas)
+chk(_m_as and _m_ab and "AsegurarTipoIncorporacion" in _m_ab.group(0) and _tipos_bas and '"' + _tipos_bas.group(1) + '"' == '"INCORPORACIÓN,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTROS"'
+    and "Hoja(H_REG)" in _m_as.group(0) and "R_TIPO" in _m_as.group(0) and "Incorporaciones por aplicar" in _m_as.group(0),
+    "módulo: AlAbrir actualiza sola la lista de Tipo de REGISTRAR y la tarjeta de MOVIMIENTOS en libros anteriores (TIPOS_CORREO = la lista del libro armado)")
+_prompt_dv = re.search(r'\.InputMessage = "([^"]+)"', _m_as.group(0)) if _m_as else None
+chk(_prompt_dv and len(_prompt_dv.group(1)) <= 255 and len(_tipos_bas.group(1)) <= 255,
+    "módulo: el mensaje de ayuda del tipo cabe en el límite de Excel (255 caracteres), si no Excel «repara» el libro")
+# (la rutina AsegurarTipoIncorporacion SÍ nombra «Ingresos por aplicar»: lo compara para reemplazarlo en libros anteriores; se excluye de esta revisión)
+_bas_sin_inst = fuente_bas.replace(_m_as.group(0), "") if _m_as else fuente_bas
+chk(re.search(r'"Ingresos? (por aplicar|explicados)', _bas_sin_inst) is None and "Tipo (INGRESO /" not in fuente_bas and "INGRESO / DEVOLUCIÓN" not in fuente_bas,
+    "módulo: los textos que ve el usuario dicen «incorporación» (no «ingreso») en los tipos de correo")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 
@@ -298,7 +316,7 @@ enc = [mov.cell(row=9, column=i).value for i in range(1, 16)]
 chk(enc == ["Fecha del documento", "Tipo", "N° documento Garantías", "Folio", "Reemplaza a (folio antiguo)", "RUT del correo (opcional)", "Fecha de retiro",
             "Retira: nombre", "Retira: RUT", "Observación", "Estado", "Aviso", "Documento (emisor · deudor · RUT · monto)", "Frente a la GLOBAL", "Cerrado en"],
     "MOVIMIENTOS: bitácora con encabezado en la fila 9 (A:J = lo registrado · K:O = lo completa la planilla)")
-chk([mov.cell(row=5, column=i).value for i in range(1, 11)] == ["Ingresos por aplicar", "Reingresos por aplicar", "Prórrogas por aplicar", "Con error", "GLOBAL: OK",
+chk([mov.cell(row=5, column=i).value for i in range(1, 11)] == ["Incorporaciones por aplicar", "Reingresos por aplicar", "Prórrogas por aplicar", "Con error", "GLOBAL: OK",
                                                                    "GLOBAL: por revisar", "GLOBAL: esperados", "Total abiertos", "PARA DEVOLUCIÓN (hoy)", "EN CUSTODIA (hoy)"]
     and mov["A4"].value.startswith("ESTE MES") and mov["A7"].value.startswith("Al día"), "MOVIMIENTOS: 10 contadores (fila 5, los que escribe ActualizarLineaMov en la fila 6) y línea de estado")
 chk(mov.freeze_panes == "A10" and mov.protection.sheet and not mov.data_validations.dataValidation, "MOVIMIENTOS: protegida, congelada en la fila 9 y sin validaciones de formulario")
@@ -318,7 +336,7 @@ chk(rg.freeze_panes == "A10" and rg.protection.sheet and {"A6:J6", "A7:J7", "A8:
 chk(all(editable(sr, c) for c in ("B5", "D5", "F5", "A10", "B10", "C10", "A209", "B209", "C209")) and not any(editable(sr, c) for c in ("D10", "E10", "F10", "G10", "H10", "I10", "J10", "J209", "A5", "A9")),
     "REGISTRAR: solo se escribe en B5, D5, F5 y en las columnas A:C de la fila 10 a la 209 (D:J las llena la planilla)")
 tipos = [v.formula1 for v in rg.data_validations.dataValidation if v.type == "list"]
-chk(len(rg.data_validations.dataValidation) == 2 and tipos == ['"INGRESO,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTROS"'] and '<f ' not in sr, "REGISTRAR: 2 validaciones (Tipo con OTROS y fecha) y sin fórmulas")
+chk(len(rg.data_validations.dataValidation) == 2 and tipos == ['"INCORPORACIÓN,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTROS"'] and '<f ' not in sr, "REGISTRAR: 2 validaciones (Tipo con INCORPORACIÓN y OTROS, y fecha) y sin fórmulas")
 chk(sr.count("<cfRule") == 5 and 'LEFT($J10,2)="OK"' in sr and 'LEFT($J10,5)="ERROR"' in sr, "REGISTRAR: colores del Resultado y campos que no aplican al tipo en gris")
 
 # --- ENTREGAR

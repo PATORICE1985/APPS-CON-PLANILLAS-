@@ -61,7 +61,7 @@ class Bitacora:
             cur, e, nuevo, acc, est, av = self.estado(k), "", "", "", "", ""
             if t == "INGRESO":
                 if cur == "NO":
-                    nuevo, acc, est = "NUEVO", "ADD", "Ingresado"
+                    nuevo, acc, est = "NUEVO", "ADD", "Incorporado"
                 elif cur in ("NUEVO", "REING", "EN", "PEND"):
                     e = "ya está registrado / en CUSTODIA"
                 else:

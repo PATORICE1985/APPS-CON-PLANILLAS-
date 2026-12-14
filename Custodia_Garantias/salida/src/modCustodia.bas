@@ -4,7 +4,7 @@ Option Explicit
 ' CONTROL DE CUSTODIA DE GARANTÍAS · Tesorería SERVIU Metropolitano
 ' Versión 6.1
 '------------------------------------------------------------------------------
-' DÍA A DÍA (v6.0): REGISTRAR (llegó un correo de Garantías: ingreso, devolución, cobro, prórroga, reingreso, otros) mueve de inmediato lo que
+' DÍA A DÍA (v6.0): REGISTRAR (llegó un correo de Garantías: incorporación, devolución, cobro, prórroga, reingreso, otros) mueve de inmediato lo que
 '   SALE de custodia (DEVOLUCIÓN -> hoja PARA DEVOLUCIÓN; COBRO / OTROS -> HISTORIAL BAJAS) y deja para CERRAR MES lo que ENTRA.
 '   ENTREGAR (viene un cliente): busca por RUT en PARA DEVOLUCIÓN, registra quién retira y pasa las boletas al HISTORIAL BAJAS (comprobante imprimible).
 '   INFORMES: cifras de la custodia (por producto, vencimientos, salidas, mayores) e histórico mensual.
@@ -14,7 +14,7 @@ Option Explicit
 '   2) Arqueo físico     : en POR ARQUEAR se marca la columna RESULTADO (ENCONTRADO / NO ENCONTRADO).
 '   3) ConsolidarArqueo  : ENCONTRADO -> se agrega a CUSTODIA; NO ENCONTRADO -> queda en INCIDENCIAS.
 '   4) ProcesarBajas     : en BAJAS se elige el motivo de lo que la bitácora no explica y pasa a HISTORIAL BAJAS.
-'   5) CerrarMes         : aplica a CUSTODIA los ingresos, reingresos y prórrogas firmes de la bitácora, archiva sus filas y guarda el histórico mensual.
+'   5) CerrarMes         : aplica a CUSTODIA las incorporaciones, reingresos y prórrogas firmes de la bitácora, archiva sus filas y guarda el histórico mensual.
 '   +) INCIDENCIAS PARA GARANTÍAS (v6.5): ArmarFundamentos · RevisarIncidencias · PrepararCorreoGarantias · MarcarEnviadaGarantias
 '   +) ImprimirPorArquear: lista de arqueo físico lista para imprimir (Carta horizontal), SIEMPRE ordenada por folio.
 '
@@ -35,7 +35,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.5.2"
+Public Const VERSION_MACRO As String = "6.5.3"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -82,7 +82,7 @@ Private Const C_HIST_PERBAJA As Long = 21          '                  Período ba
 Private Const C_HIST_MOTIVO As Long = 22           '                  Motivo
 Private Const C_HIST_OBS As Long = 23              '                  Observación
 Private Const M_FECHA As Long = 1                  ' MOVIMIENTOS: Fecha del documento (correo de Garantías)
-Private Const M_TIPO As Long = 2                   '              Tipo (INGRESO / DEVOLUCIÓN / COBRO / PRÓRROGA / REINGRESO / OTRA SALIDA)
+Private Const M_TIPO As Long = 2                   '              Tipo (INCORPORACIÓN / DEVOLUCIÓN / COBRO / PRÓRROGA / REINGRESO / OTRA SALIDA)
 Private Const M_NDOC As Long = 3                   '              N° de documento de Garantías
 Private Const M_FOLIO As Long = 4                  '              Folio
 Private Const M_REEMPLAZA As Long = 5              '              Reemplaza a (folio antiguo, solo PRÓRROGA)
@@ -147,6 +147,7 @@ Private Const K_PASO5 As String = "H37"
 Private Const H_VENT As String = "ENTREGAR"
 Private Const H_REG As String = "REGISTRAR"
 Private Const R_TIPO As String = "B5"               ' REGISTRAR: tipo de correo
+Private Const TIPOS_CORREO As String = "INCORPORACIÓN,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTROS"   ' lista de REGISTRAR!B5 (v6.5.3: INGRESO pasó a INCORPORACIÓN)
 Private Const R_NDOC As String = "D5"               '            N° del documento de Garantías
 Private Const R_FECHA As String = "F5"              '            fecha del correo
 Private Const R_AYUDA As String = "A6"              '            pista según el tipo
@@ -195,7 +196,7 @@ Private Const FILAS_AVISO_IMPRESION As Long = 1000          ' sobre esta cantida
 
 ' --- Bitácora: estados de un folio, textos y resultados del motor (AnalizarBitacora)
 Private Const E_EN As String = "EN"                ' en CUSTODIA, sin movimientos
-Private Const E_NUEVO As String = "NUEVO"          ' ingresado en la bitácora (aún no está en CUSTODIA)
+Private Const E_NUEVO As String = "NUEVO"          ' incorporado en la bitácora (aún no está en CUSTODIA)
 Private Const E_PDEV As String = "PDEV"            ' PARA DEVOLUCIÓN: fuera de custodia, esperando al cliente
 Private Const E_SALIO As String = "SALIO"          ' salió de custodia en esta lista (cobro u otros)
 Private Const E_REING As String = "REING"          ' vuelve a custodia desde el historial
@@ -258,12 +259,54 @@ Public Sub AlAbrir()
     Application.ScreenUpdating = False             ' al abrir no hay nada que dibujar mientras se protegen las 12 hojas (sin repintar)
     BorrarHojaImpresion                            ' por si una impresión anterior quedó a medias
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
+    AsegurarTipoIncorporacion                      ' v6.5.3: la lista de Tipo de REGISTRAR dice INCORPORACIÓN (libros anteriores: se actualiza sola)
     Application.EnableEvents = True                ' las hojas REGISTRAR y ENTREGAR usan un evento para mostrar los datos del folio
     Application.Goto Hoja(H_INICIO).Range("A1"), True
     Application.ScreenUpdating = True
     t = Timer - t0
     If t < 0 Then t = t + 86400
     Application.StatusBar = "Libro listo · las macros de apertura tardaron " & Format(t, "0.0") & " s"
+End Sub
+
+' v6.5.3: el tipo de correo que antes se llamaba INGRESO se llama INCORPORACIÓN (el correo de Garantías es «INC N° …»).
+' En libros anteriores cambia la lista desplegable de REGISTRAR!B5 y el título de la tarjeta de MOVIMIENTOS. No toca ningún dato: los movimientos
+' antiguos que dicen INGRESO se siguen entendiendo igual. Se ejecuta sola al abrir el libro y se puede repetir sin riesgo.
+Private Sub AsegurarTipoIncorporacion()
+    Dim ws As Worksheet, f As String, tipoAct As String
+    On Error Resume Next
+    Set ws = Nothing
+    Set ws = Hoja(H_REG)
+    If Not ws Is Nothing Then
+        f = ""
+        f = ws.Range(R_TIPO).Validation.Formula1
+        Err.Clear
+        If InStr(1, f, "INCORPORACI", vbTextCompare) = 0 Then
+            Desproteger ws
+            tipoAct = UCase$(Txt(ws.Range(R_TIPO).Value2))
+            With ws.Range(R_TIPO).Validation
+                .Delete
+                .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:=TIPOS_CORREO
+                .IgnoreBlank = True
+                .InCellDropdown = True
+                .InputTitle = "Tipo de correo"
+                .InputMessage = "INCORPORACIÓN: llega a custodia · DEVOLUCIÓN: sale, queda PARA DEVOLUCIÓN · COBRO: sale ENVIADA A COBRO · PRÓRROGA: entra el nuevo y sale el antiguo · REINGRESO: vuelve a custodia · OTROS: caso puntual (Observación obligatoria)"
+                .ErrorTitle = "Tipo"
+                .ErrorMessage = "Elige un tipo de la lista: INCORPORACIÓN, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS."
+            End With
+            If tipoAct = "INGRESO" Then ws.Range(R_TIPO).Value2 = "INCORPORACIÓN"
+            Proteger ws
+        End If
+    End If
+    Err.Clear
+    Set ws = Nothing
+    Set ws = Hoja(H_MOV)
+    If Not ws Is Nothing Then
+        If Txt(ws.Range("A5").Value2) = "Ingresos por aplicar" Then
+            Desproteger ws
+            ws.Range("A5").Value2 = "Incorporaciones por aplicar"
+            Proteger ws
+        End If
+    End If
 End Sub
 
 '==============================================================================
@@ -465,7 +508,7 @@ Public Sub CargarGlobal()
         "   • Monto en pesos: $ " & FmtMiles(mTot) & vbCrLf & vbCrLf & _
         "Cruce por folio contra CUSTODIA:" & vbCrLf & _
         "   • Ya en custodia: " & FmtMiles(nOk) & vbCrLf & _
-        IIf(mExplIng > 0, "   • Ingresos explicados por la bitácora (no hay que buscarlos): " & mExplIng & vbCrLf, "") & _
+        IIf(mExplIng > 0, "   • Incorporaciones explicadas por la bitácora (no hay que buscarlas): " & mExplIng & vbCrLf, "") & _
         IIf(mExplPd > 0, "   • PARA DEVOLUCIÓN que Contabilidad aún informa (no hay que buscarlas): " & mExplPd & vbCrLf, "") & _
         IIf(nSal > 0, "   • Salidas ya registradas que Contabilidad aún informa: " & nSal & vbCrLf, "") & _
         "   • POR ARQUEAR: " & FmtMiles(nArq) & vbCrLf & _
@@ -2037,16 +2080,16 @@ End Sub
 
 '==============================================================================
 ' DÍA A DÍA · BITÁCORA DE MOVIMIENTOS (hoja MOVIMIENTOS) · v6.0
-' Cada correo de Garantías se anota en una fila: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS.
+' Cada correo de Garantías se anota en una fila: INCORPORACIÓN, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS.
 '   Lo que SALE de custodia se aplica de inmediato al registrar el correo:
 '     DEVOLUCIÓN -> hoja PARA DEVOLUCIÓN (fuera de las cajas, esperando al cliente) · COBRO / OTROS -> HISTORIAL BAJAS
 '     PRÓRROGA   -> el antiguo pasa a PARA DEVOLUCIÓN; el nuevo entra con CERRAR MES · REINGRESO desde PARA DEVOLUCIÓN -> vuelve a CUSTODIA
-'   Lo que ENTRA (ingresos, prórroga nueva, reingreso desde el historial) espera a CERRAR MES: sus datos vienen de la GLOBAL.
+'   Lo que ENTRA (incorporaciones, prórroga nueva, reingreso desde el historial) espera a CERRAR MES: sus datos vienen de la GLOBAL.
 ' Así CUSTODIA es siempre lo que hay en las cajas fuertes. Las filas ya aplicadas quedan cerradas (bloqueadas) en la bitácora.
 ' La hoja se revisa completa cada vez (no guarda estados ocultos): corregir = editar o borrar una fila abierta.
 '
 ' Estados de un folio dentro de la bitácora:
-'   EN      en CUSTODIA, sin movimientos          NUEVO  ingresado en la bitácora (aún no está en CUSTODIA)
+'   EN      en CUSTODIA, sin movimientos          NUEVO  incorporado en la bitácora (aún no está en CUSTODIA)
 '   PDEV    PARA DEVOLUCIÓN (fuera de custodia)   SALIO  salió en esta lista (cobro / otros)
 '   REING   vuelve a custodia desde el historial  HIST   salió antes (HISTORIAL BAJAS)
 '   NO      no se conoce
@@ -2071,12 +2114,12 @@ Public Sub RegistrarMovimientos()
         End If
     Next r
     cuerpo = "Revisé " & mNAb & " fila(s) abiertas:" & vbCrLf & vbCrLf & _
-          "   • Correctas: " & (mNAb - mNErr) & "  (ingresos " & mNIng & " · reingresos " & mNRei & " · prórrogas " & mNPro & ")" & vbCrLf & _
+          "   • Correctas: " & (mNAb - mNErr) & "  (incorporaciones " & mNIng & " · reingresos " & mNRei & " · prórrogas " & mNPro & ")" & vbCrLf & _
           "   • Con error: " & mNErr & IIf(mNErr > 0, "  (mira la columna Aviso: dice qué corregir)", "") & vbCrLf
     If mMovOk + mMovRev + mMovEsp > 0 Then
         cuerpo = cuerpo & vbCrLf & "Frente a la GLOBAL cargada: " & mMovOk & " OK · " & mMovRev & " por revisar · " & mMovEsp & " esperados (posteriores al corte)" & vbCrLf
     End If
-    cuerpo = cuerpo & vbCrLf & "Los ingresos, reingresos y prórrogas entran a CUSTODIA con CERRAR MES. Las devoluciones, cobros y otros ya salieron al registrarlos."
+    cuerpo = cuerpo & vbCrLf & "Las incorporaciones, reingresos y prórrogas entran a CUSTODIA con CERRAR MES. Las devoluciones, cobros y otros ya salieron al registrarlos."
     Msj cuerpo, IIf(mNErr > 0, vbExclamation, vbInformation), "Movimientos revisados · v" & VERSION_MACRO
     If primeraErr > 0 Then Application.Goto Hoja(H_MOV).Cells(primeraErr, M_FOLIO), True
     Exit Sub
@@ -2089,13 +2132,13 @@ Fallo:
         "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & "CUSTODIA no se modificó.", vbCritical, "Error · v" & VERSION_MACRO
 End Sub
 
-' Tipo de movimiento normalizado (sin tildes, mayúsculas): INGRESO, DEVOLUCION, COBRO, PRORROGA, REINGRESO u OTRA ("" si no se entiende)
+' Tipo de movimiento normalizado (sin tildes, mayúsculas): INGRESO (= INCORPORACIÓN), DEVOLUCION, COBRO, PRORROGA, REINGRESO u OTRA ("" si no se entiende)
 Private Function TipoCanon(ByVal v As Variant) As String
     Dim s As String
     s = UCase$(Trim$(Txt(v)))
     s = Replace(s, "Ó", "O"): s = Replace(s, "Í", "I"): s = Replace(s, "Á", "A"): s = Replace(s, "É", "E"): s = Replace(s, "Ú", "U")
     Select Case s
-        Case "INGRESO": TipoCanon = "INGRESO"
+        Case "INGRESO", "INCORPORACION": TipoCanon = "INGRESO"   ' INCORPORACIÓN es lo que se ve; INGRESO queda como clave interna (y por las filas antiguas)
         Case "DEVOLUCION": TipoCanon = "DEVOLUCION"
         Case "COBRO": TipoCanon = "COBRO"
         Case "PRORROGA": TipoCanon = "PRORROGA"
@@ -2106,7 +2149,7 @@ End Function
 
 Private Function TipoTxt(ByVal t As String) As String
     Select Case t
-        Case "INGRESO": TipoTxt = "Ingreso"
+        Case "INGRESO": TipoTxt = "Incorporación"
         Case "DEVOLUCION": TipoTxt = "Devolución"
         Case "COBRO": TipoTxt = "Cobro"
         Case "PRORROGA": TipoTxt = "Prórroga"
@@ -2338,7 +2381,7 @@ Private Sub AnalizarBitacora()
             k = KeyFolio(mA(r, M_FOLIO))
             kr = ""
             If tipo = "" Then
-                e = "Falta el Tipo o no es de la lista (INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO, OTROS)."
+                e = "Falta el Tipo o no es de la lista (INCORPORACIÓN, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO, OTROS)."
             ElseIf Not EsFolioNumerico(k) Then
                 e = "Falta el Folio o no es un número."
             End If
@@ -2374,9 +2417,9 @@ Private Sub AnalizarBitacora()
                 Case "INGRESO"
                     Select Case cur
                         Case E_NO
-                            nuevoEst = E_NUEVO: accion = "ADD": est = "Ingresado"
+                            nuevoEst = E_NUEVO: accion = "ADD": est = "Incorporado"
                         Case E_NUEVO, E_REING
-                            e = "Este folio ya está registrado como ingreso (fila " & CStr(dIng(k)) & ")."
+                            e = "Este folio ya está registrado como incorporación (fila " & CStr(dIng(k)) & ")."
                         Case E_EN
                             e = "Este folio ya está en CUSTODIA."
                         Case E_PDEV
@@ -2396,7 +2439,7 @@ Private Sub AnalizarBitacora()
                                 Case Else: nuevoEst = E_SALIO: accion = "OTRO": est = "Sale de custodia (otros)"
                             End Select
                         Case E_NUEVO, E_REING
-                            e = "Este folio aún no está en CUSTODIA (su ingreso se aplica con CERRAR MES): primero cierra el mes."
+                            e = "Este folio aún no está en CUSTODIA (su incorporación se aplica con CERRAR MES): primero cierra el mes."
                         Case E_PDEV
                             e = "Este folio ya está PARA DEVOLUCIÓN (fuera de custodia)."
                         Case E_SALIO
@@ -2437,9 +2480,9 @@ Private Sub AnalizarBitacora()
                         Case E_EN
                             e = "Este folio ya está EN CUSTODIA: no hay nada que reingresar."
                         Case E_NUEVO, E_REING
-                            e = "Este folio ya está en custodia por un ingreso de la bitácora."
+                            e = "Este folio ya está en custodia por una incorporación de la bitácora."
                         Case Else
-                            e = "Este folio no existe en CUSTODIA, PARA DEVOLUCIÓN ni en el historial. Si es nuevo, usa INGRESO."
+                            e = "Este folio no existe en CUSTODIA, PARA DEVOLUCIÓN ni en el historial. Si es nuevo, usa INCORPORACIÓN."
                     End Select
                 End Select
             End If
@@ -2573,7 +2616,7 @@ Private Sub ActualizarLineaMov()
     If mNAb = 0 Then
         s = "Al día: nada por aplicar.   EN CUSTODIA: " & FmtMiles(nC) & "   ·   PARA DEVOLUCIÓN: " & FmtMiles(nP)
     Else
-        s = "Por aplicar con CERRAR MES: " & mNIng & " ingreso(s) · " & mNRei & " reingreso(s) · " & mNPro & " prórroga(s)" & _
+        s = "Por aplicar con CERRAR MES: " & mNIng & " incorporación(es) · " & mNRei & " reingreso(s) · " & mNPro & " prórroga(s)" & _
             IIf(mNErr > 0, "   |   ATENCIÓN: " & mNErr & " con error", "") & _
             IIf(mMovOk + mMovRev + mMovEsp > 0, "   |   frente a la GLOBAL: " & mMovOk & " OK · " & mMovRev & " por revisar · " & mMovEsp & " esperados", "") & _
             "   |   EN CUSTODIA: " & FmtMiles(nC) & " · PARA DEVOLUCIÓN: " & FmtMiles(nP)
@@ -2669,7 +2712,7 @@ Public Sub ResumenMes()
     s = "RESUMEN (hoy)" & vbCrLf & vbCrLf & _
         "   EN CUSTODIA (cajas fuertes):  " & FmtMiles(nC) & vbCrLf & _
         "   PARA DEVOLUCIÓN (archivadores, esperan al cliente):  " & FmtMiles(nP) & vbCrLf & _
-        "   Por aplicar con CERRAR MES:  " & mNIng & " ingreso(s) · " & mNRei & " reingreso(s) · " & mNPro & " prórroga(s)" & vbCrLf & _
+        "   Por aplicar con CERRAR MES:  " & mNIng & " incorporación(es) · " & mNRei & " reingreso(s) · " & mNPro & " prórroga(s)" & vbCrLf & _
         "   HISTORIAL BAJAS (ya salieron):  " & FmtMiles(nH) & vbCrLf
     If hayG Then
         etapa = "comparando con la GLOBAL"
@@ -2698,7 +2741,7 @@ Public Sub ResumenMes()
         s = s & vbCrLf & "Frente a la GLOBAL del corte " & Format(corte, "dd-mm-yyyy") & " (" & FmtMiles(nG) & " documentos):" & vbCrLf & _
             "   • están en CUSTODIA: " & FmtMiles(enC) & vbCrLf & _
             IIf(enP > 0, "   • PARA DEVOLUCIÓN que Contabilidad aún informa: " & FmtMiles(enP) & vbCrLf, "") & _
-            IIf(enB > 0, "   • ingresos de la bitácora (entran con CERRAR MES): " & FmtMiles(enB) & vbCrLf, "") & _
+            IIf(enB > 0, "   • incorporaciones de la bitácora (entran con CERRAR MES): " & FmtMiles(enB) & vbCrLf, "") & _
             IIf(enH > 0, "   • salidas ya registradas que Contabilidad aún informa: " & FmtMiles(enH) & vbCrLf, "") & _
             "   • no están en CUSTODIA ni explicadas (se buscan en las cajas): " & FmtMiles(sinC) & vbCrLf & _
             "   EN CUSTODIA que Contabilidad no informa (alertas de BAJA): " & FmtMiles(custSinG) & vbCrLf
@@ -2719,7 +2762,7 @@ End Sub
 '==============================================================================
 ' PASO 5 - CERRAR MES: aplica los movimientos firmes a CUSTODIA / HISTORIAL BAJAS / INCIDENCIAS y archiva sus filas
 '   Se aplica solo lo que ya es firme: fecha del documento <= corte de la GLOBAL y datos disponibles
-'   (un ingreso necesita que la GLOBAL lo informe, porque de ahí salen sus datos).
+'   (una incorporación necesita que la GLOBAL la informe, porque de ahí salen sus datos).
 '   Queda abierto para el mes siguiente: lo pendiente de retiro, lo posterior al corte y lo que aún no se puede aplicar.
 '==============================================================================
 Public Sub CerrarMes()
@@ -2738,7 +2781,7 @@ Public Sub CerrarMes()
     etapa = "revisando la bitácora"
     Set wsC = Hoja(H_CUST): Set wsH = Hoja(H_HIST): Set wsG = Hoja(H_GLOBAL): Set wsM = Hoja(H_MOV): Set wsI = Hoja(H_INC)
     If NumFilas(wsG) = 0 Then
-        Msj "Primero carga la GLOBAL del mes (paso 1): el cierre necesita su fecha de corte y los datos de los ingresos.", vbExclamation, TIT
+        Msj "Primero carga la GLOBAL del mes (paso 1): el cierre necesita su fecha de corte y los datos de las incorporaciones.", vbExclamation, TIT
         Exit Sub
     End If
     AnalizarBitacora
@@ -2829,7 +2872,7 @@ Public Sub CerrarMes()
     End If
     If Msj("CERRAR MES (corte " & Format(corte, "dd-mm-yyyy") & ")" & vbCrLf & vbCrLf & _
            "Se aplicarán " & nAplica & " movimiento(s):" & vbCrLf & _
-           "   • Ingresos a CUSTODIA: " & nIng & vbCrLf & _
+           "   • Incorporaciones a CUSTODIA: " & nIng & vbCrLf & _
            "   • Reingresos desde el HISTORIAL BAJAS: " & nRea & vbCrLf & _
            "   • Prórrogas (entra el folio nuevo): " & nPro & vbCrLf & vbCrLf & _
            "Quedan abiertos para el mes siguiente: " & nQuedan & vbCrLf & vbCrLf & _
@@ -3083,7 +3126,7 @@ End Function
 
 Private Function TipoDisplay(ByVal t As String) As String
     Select Case t
-        Case "INGRESO": TipoDisplay = "INGRESO"
+        Case "INGRESO": TipoDisplay = "INCORPORACIÓN"
         Case "DEVOLUCION": TipoDisplay = "DEVOLUCIÓN"
         Case "COBRO": TipoDisplay = "COBRO"
         Case "PRORROGA": TipoDisplay = "PRÓRROGA"
@@ -3096,7 +3139,7 @@ End Function
 Private Function HintTipo(ByVal tipo As String) As String
     Select Case tipo
         Case "INGRESO"
-            HintTipo = "INGRESO: anota el N° del correo «INC N° …» y su fecha; escribe o pega los folios. Entran a CUSTODIA al cerrar el mes (sus datos llegan con la GLOBAL)."
+            HintTipo = "INCORPORACIÓN: anota el N° del correo «INC N° …» y su fecha; escribe o pega los folios. Entran a CUSTODIA al cerrar el mes (sus datos llegan con la GLOBAL)."
         Case "DEVOLUCION"
             HintTipo = "DEVOLUCIÓN: anota el N° de la planilla y la fecha del correo; escribe o pega los folios. Salen de CUSTODIA y quedan PARA DEVOLUCIÓN (archivadores, ordenadas por RUT)."
         Case "COBRO"
@@ -3144,7 +3187,7 @@ Private Function EstadoHoyTexto(ByVal k As String, ByVal donde As Long, ByVal us
     If usarBitacora Then
         If mEF.Exists(k) Then
             Select Case CStr(mEF(k))
-                Case E_NUEVO, E_REING: s = "Ingresada este mes (falta CERRAR MES)"
+                Case E_NUEVO, E_REING: s = "Incorporada este mes (falta CERRAR MES)"
             End Select
         End If
     End If
@@ -3425,7 +3468,7 @@ Private Sub RegistrarLoteInt()
     If Msj("Se registrarán " & n & " fila(s):" & vbCrLf & vbCrLf & "   " & TipoTxt(rTipo) & IIf(ndocTxt <> "", " · N° " & ndocTxt, "") & " · fecha " & Format(rFecha, "dd-mm-yyyy") & vbCrLf & _
            IIf(nAv > 0, vbCrLf & "   " & nAv & " con aviso (revisa la columna Resultado).", "") & _
            IIf(nEr > 0, vbCrLf & "   " & nEr & " con error NO se registran: quedan en la hoja con su motivo.", "") & vbCrLf & vbCrLf & _
-           IIf(rTipo = "INGRESO", "Los ingresos entran a CUSTODIA al CERRAR MES. ¿Confirmas?", "Lo que sale de CUSTODIA se aplica ahora (antes se guarda un respaldo); lo que entra queda para CERRAR MES. ¿Confirmas?"), vbQuestion + vbYesNo, "Registrar correo") = vbNo Then
+           IIf(rTipo = "INGRESO", "Las incorporaciones entran a CUSTODIA al CERRAR MES. ¿Confirmas?", "Lo que sale de CUSTODIA se aplica ahora (antes se guarda un respaldo); lo que entra queda para CERRAR MES. ¿Confirmas?"), vbQuestion + vbYesNo, "Registrar correo") = vbNo Then
         MensajeReg "No se registró nada. Revisa la hoja y vuelve a presionar REGISTRAR LOS OK.", 0
         Exit Sub
     End If
@@ -3728,7 +3771,7 @@ Private Sub ActualizarPasos(ByVal nG As Long, ByVal nA As Long, ByVal nMarcA As 
     ElseIf mNErr > 0 Then
         PonerPaso wsI, K_PASO5, "PENDIENTE · hay " & mNErr & " fila(s) con error en MOVIMIENTOS: corrígelas (ANULAR FILA) antes de cerrar", 2
     Else
-        PonerPaso wsI, K_PASO5, "PENDIENTE · " & FmtMiles(mNAb) & " ingreso(s), reingreso(s) o prórroga(s) por aplicar. Cierra cuando termines los pasos 1 a 4", 2
+        PonerPaso wsI, K_PASO5, "PENDIENTE · " & FmtMiles(mNAb) & " incorporación(es), reingreso(s) o prórroga(s) por aplicar. Cierra cuando termines los pasos 1 a 4", 2
     End If
 
     nivelSig = 2
@@ -3741,7 +3784,7 @@ Private Sub ActualizarPasos(ByVal nG As Long, ByVal nA As Long, ByVal nMarcA As 
     ElseIf nB > 0 Then
         sig = "SIGUIENTE PASO:  paso 4 — en BAJAS elige el motivo de cada una y presiona PROCESAR BAJAS."
     ElseIf mNAb > 0 Then
-        sig = "SIGUIENTE PASO:  paso 5 — presiona «5 · CERRAR MES» para ingresar a CUSTODIA lo registrado este mes."
+        sig = "SIGUIENTE PASO:  paso 5 — presiona «5 · CERRAR MES» para incorporar a CUSTODIA lo registrado este mes."
     Else
         sig = "TODO AL DÍA:  el arqueo del mes está cerrado y cuadra con la GLOBAL."
         nivelSig = 1
@@ -3785,7 +3828,7 @@ End Sub
 '==============================================================================
 ' v6.0 · PARA DEVOLUCIÓN, ENTREGAR por RUT, comprobante, INFORMES
 '   Lo que SALE de custodia se mueve de inmediato al registrar el correo (devolución -> hoja PARA DEVOLUCIÓN; cobro y otros -> HISTORIAL BAJAS;
-'   el antiguo de una prórroga -> PARA DEVOLUCIÓN). Lo que ENTRA (ingresos, prórroga nueva, reingreso desde el historial) espera a CERRAR MES
+'   el antiguo de una prórroga -> PARA DEVOLUCIÓN). Lo que ENTRA (incorporaciones, prórroga nueva, reingreso desde el historial) espera a CERRAR MES
 '   porque sus datos vienen de la GLOBAL. Así CUSTODIA siempre es lo que hay en las cajas fuertes.
 '==============================================================================
 
@@ -4734,7 +4777,7 @@ Public Sub ActualizarInformes()
     ws.Range("A2").Value = "Actualizado el " & Format(Now, "dd-mm-yyyy hh:nn") & " · corte de la GLOBAL: " & Format(corte, "dd-mm-yyyy") & " · mes en curso: " & perMes
     ws.Cells(INF_HOY, 2).Value2 = nC: ws.Cells(INF_HOY, 3).Value2 = mN0: ws.Cells(INF_HOY, 4).Value2 = "boletas en las cajas fuertes"
     ws.Cells(INF_HOY + 1, 2).Value2 = nP: ws.Cells(INF_HOY + 1, 3).Value2 = mP: ws.Cells(INF_HOY + 1, 4).Value2 = dRut.Count & " RUT distintos"
-    ws.Cells(INF_HOY + 2, 2).Value2 = mNIng + mNRei + mNPro: ws.Cells(INF_HOY + 2, 3).Value2 = Empty: ws.Cells(INF_HOY + 2, 4).Value2 = "ingresos, reingresos y prórrogas nuevas que entran con CERRAR MES"
+    ws.Cells(INF_HOY + 2, 2).Value2 = mNIng + mNRei + mNPro: ws.Cells(INF_HOY + 2, 3).Value2 = Empty: ws.Cells(INF_HOY + 2, 4).Value2 = "incorporaciones, reingresos y prórrogas nuevas que entran con CERRAR MES"
     ws.Cells(INF_HOY + 3, 2).Value2 = nVig: ws.Cells(INF_HOY + 3, 3).Value2 = Empty: ws.Cells(INF_HOY + 3, 4).Value2 = "no encontradas en el arqueo, siguen vigentes"
     ws.Cells(INF_HOY + 4, 2).Value2 = NumFilas(wsB): ws.Cells(INF_HOY + 4, 3).Value2 = Empty: ws.Cells(INF_HOY + 4, 4).Value2 = "salieron de la GLOBAL y falta su correo de devolución o cobro"
     ws.Cells(INF_HOY + 5, 2).Value2 = NumFilas(wsA): ws.Cells(INF_HOY + 5, 3).Value2 = Empty: ws.Cells(INF_HOY + 5, 4).Value2 = "están en la GLOBAL y no en CUSTODIA: se buscan en las cajas"
@@ -4980,7 +5023,7 @@ Private Sub CruzarPorArquear(ByRef nArq As Long, ByRef nPrev As Long, ByRef nRef
         ElseIf dP.Exists(k) Then
             mExplPd = mExplPd + 1                  ' PARA DEVOLUCIÓN: explicada, no hay que buscarla en las cajas
         ElseIf mEF.Exists(k) Then
-            mExplIng = mExplIng + 1                ' ingreso o reingreso de la bitácora: se aplica con CERRAR MES
+            mExplIng = mExplIng + 1                ' incorporación o reingreso de la bitácora: se aplica con CERRAR MES
         ElseIf dH.Exists(k) Then
             nSal = nSal + 1                        ' salida registrada: no hay nada que buscar en las cajas
         Else
@@ -5267,7 +5310,7 @@ Private Sub ActualizarIndicadores()
                 enA = enA + 1
                 If dV.Exists(k) Then enIenA = enIenA + 1
             ElseIf mEF.Exists(k) Then
-                enB = enB + 1                      ' explicado por la bitácora (ingreso o reingreso aún no cerrado)
+                enB = enB + 1                      ' explicado por la bitácora (incorporación o reingreso aún no cerrado)
             ElseIf dV.Exists(k) Then
                 enI = enI + 1
             ElseIf dH.Exists(k) Then
@@ -5296,7 +5339,7 @@ Private Sub ActualizarIndicadores()
         .Range(K_BAJ).Value = nB
         .Range(K_BAJ_SUB).Value = nMarcB & " marcadas para baja"
         .Range(K_CUADRA).Value = "Cuadratura GLOBAL:  " & FmtMiles(nG) & "  =  " & _
-            FmtMiles(enC) & " en CUSTODIA  +  " & IIf(enP > 0, FmtMiles(enP) & " para devolución  +  ", "") & IIf(enB > 0, FmtMiles(enB) & " ingresos de la bitácora  +  ", "") & FmtMiles(enA) & " por arquear  +  " & _
+            FmtMiles(enC) & " en CUSTODIA  +  " & IIf(enP > 0, FmtMiles(enP) & " para devolución  +  ", "") & IIf(enB > 0, FmtMiles(enB) & " incorporaciones de la bitácora  +  ", "") & FmtMiles(enA) & " por arquear  +  " & _
             FmtMiles(enI) & " incidencias" & _
             IIf(enIenA > 0, "   (" & enIenA & " vigentes ya están en POR ARQUEAR)", "") & _
             IIf(enH > 0, "   (+ " & enH & " salidas registradas)", "") & _

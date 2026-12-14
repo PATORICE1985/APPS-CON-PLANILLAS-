@@ -2,6 +2,22 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
+## 0. Versión 6.5.3 (en la bitácora, el tipo «INGRESO» se llama «INCORPORACIÓN»)
+
+Origen: observación de Tesorería: el correo de Garantías habla de **incorporación** («INC N° …»), así que al anotar el correo del día el tipo debe decir **INCORPORACIÓN** y no «ingreso».
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| REGISTRAR → *Tipo de correo* (lista desplegable) | INGRESO · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · OTROS | **INCORPORACIÓN** · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · OTROS |
+| MOVIMIENTOS (bitácora): columna *Tipo* y estado de la fila | «Ingreso» · «Ingresado» | «Incorporación» · «Incorporado» |
+| MOVIMIENTOS: tarjeta de la fila 5 | «Ingresos por aplicar» | «Incorporaciones por aplicar» |
+| Mensajes de las macros (REVISAR, REGISTRAR, CERRAR MES, avisos de error, ayuda del tipo) | «ingreso(s)» | «incorporación(es)» |
+
+- **Libros anteriores:** al importar el módulo (MANUAL §7) y volver a abrir el libro, la macro `AsegurarTipoIncorporacion` (corre sola desde `AlAbrir`, se puede repetir sin riesgo) cambia la lista de *Tipo* de REGISTRAR y el título de la tarjeta de MOVIMIENTOS. No toca ningún dato.
+- **Compatibilidad:** internamente el tipo sigue llamándose INGRESO (`TipoCanon` entiende **INCORPORACIÓN** e **INGRESO**), de modo que las filas antiguas de la bitácora se siguen entendiendo y no cambia ninguna lógica.
+- **No cambia (a propósito):** el prefijo «INGRESO N° …» que se escribe en la *Observación* de CUSTODIA y el color verde de esas filas (dependen de ese texto), los títulos de INFORMES («Ingresos del mes», «Por ingresar con CERRAR MES»), la expresión «ingreso a Tesorería» (es el hecho físico, no el tipo de correo) y el tipo REINGRESO. Si se quieren cambiar también, es un cambio aparte.
+- Verificación: `verificar_xlsm.py` agrega 4 comprobaciones (clave interna, `AsegurarTipoIncorporacion` llamada desde `AlAbrir`, mensaje de ayuda ≤ 255 caracteres y textos sin «ingreso» para el tipo); lint 0 observaciones; `prueba_oraculo.py` 29/29.
+
 ## 0. Versión 6.5.2 (en el informe a Garantías, «boletas» pasa a «documentos en garantía»)
 
 Origen: observación de Tesorería: como en la caja fuerte hay **varias tipologías (T)** de documentos, en el informe es mejor hablar de **«documentos en garantía»** y así se unifica lo que hay en la caja fuerte. Cambio de **redacción solamente** (no cambia la lógica, los datos, las hojas ni las columnas):

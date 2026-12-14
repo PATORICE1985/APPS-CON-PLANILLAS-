@@ -51,7 +51,8 @@
 | N° | Haz esto | Debe pasar |
 |---|---|---|
 | A00.1 | Abre el archivo (clic en *Habilitar edición* y *Habilitar contenido* si aparecen) | **No** sale el título «[Reparado]» ni el aviso «Registros reparados». Abre en INICIO |
-| A00.2 | Ve a **REGISTRAR** y pincha la celda **B5** (Tipo de correo) | Aparece la **lista desplegable** (INGRESO · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · OTROS) y el cuadro amarillo de ayuda, completo |
+| A00.2 | Ve a **REGISTRAR** y pincha la celda **B5** (Tipo de correo) | Aparece la **lista desplegable** (INCORPORACIÓN · DEVOLUCIÓN · COBRO · PRÓRROGA · REINGRESO · OTROS) y el cuadro amarillo de ayuda, completo |
+| A00.2b | *(solo si importaste el módulo v6.5.3 en un libro anterior)* Guarda, cierra y vuelve a abrir el libro; mira **REGISTRAR → B5** y la tarjeta de **MOVIMIENTOS** (fila 5) | La lista dice **INCORPORACIÓN** (ya no INGRESO) y la tarjeta dice **«Incorporaciones por aplicar»**; ningún dato cambió |
 | A00.3 | Cuenta el tiempo desde que abres el archivo hasta que INICIO queda usable, y anótalo | Sirve para comparar. Si sigue siendo muy lento, dime **cuántos segundos** y si la demora es al abrir o al pulsar un botón |
 
 ## A0. Los botones de INICIO (formas con macro) — prueba nueva de la v6.1
@@ -87,7 +88,7 @@ Desde INICIO → **REGISTRAR**.
 | B4 | Tipo **OTROS** · fecha de hoy · un folio de CUSTODIA **sin** Observación → REVISAR | **ERROR**: «En OTROS escribe la observación (qué se solicitó)». Escribe una y repite: OK (no lo registres, o anótalo en tu tabla de control) |
 | B5 | Tipo **DEVOLUCIÓN** con **999999** (no existe) y el folio **647420** otra vez (ya está PARA DEVOLUCIÓN) | Ambos **ERROR**: «no está en CUSTODIA ni en el historial: revisa el número» y «ya está PARA DEVOLUCIÓN (fuera de custodia)»; quedan en la hoja con su motivo. También prueba el folio **647396** (ya salió por cobro): «ya salió de custodia… usa REINGRESO» |
 | B6 | Tipo **PRÓRROGA** · N° y fecha · Folio nuevo **823715** en A y un folio antiguo de CUSTODIA (cualquiera) en «Reemplaza a» (B) | OK; el **antiguo** sale ahora a PARA DEVOLUCIÓN («Reemplazada por el folio 823715»): CUSTODIA **19.894** · PARA DEVOLUCIÓN **233**; el **nuevo** queda para entrar a CUSTODIA al CERRAR MES |
-| B7 | Tipo **INGRESO** · N° y fecha · folio **823714** | OK/AVISO (no es ERROR); queda *Ingresado*; CUSTODIA **no** cambia (19.894) hasta CERRAR MES |
+| B7 | Tipo **INCORPORACIÓN** · N° y fecha · folio **823714** | OK/AVISO (no es ERROR); queda *Incorporado*; CUSTODIA **no** cambia (19.894) hasta CERRAR MES |
 | B8 | Tipo **REINGRESO** · folio **647420** | Vuelve a CUSTODIA en el acto y sale de PARA DEVOLUCIÓN: CUSTODIA **19.895** · PARA DEVOLUCIÓN **232** · HISTORIAL **87** |
 | B9 | **MOVIMIENTOS** | Contadores del mes coherentes con lo anterior; filas aplicadas con «aplicado al registrar»; **ANULAR FILA** en una fila cerrada dice que no se puede |
 
@@ -109,7 +110,7 @@ Desde INICIO → **REGISTRAR**.
 
 ## E. Fin de mes (noviembre real)
 1. **1 · CARGAR GLOBAL DEL MES** con el Excel de noviembre (período «Noviembre 2026»). Referencia del cruce anterior: GLOBAL 20.351 = 19.798 + **553 por arquear**. En esta v6.1 los totales cambian según lo ya devuelto/cobrado: lo importante es que **CUADRA**.
-2. **2 · ARQUEAR**, **3 · CONSOLIDAR**, **4 · REVISAR BAJAS** y **5 · CERRAR MES**: los ingresos registrados (B7) entran a CUSTODIA con los datos de la GLOBAL; INFORMES guarda la **foto mensual** (bloque 8).
+2. **2 · ARQUEAR**, **3 · CONSOLIDAR**, **4 · REVISAR BAJAS** y **5 · CERRAR MES**: las incorporaciones registradas (B7) entran a CUSTODIA con los datos de la GLOBAL; INFORMES guarda la **foto mensual** (bloque 8).
 
 ## F. Qué no debe ocurrir
 - Ningún «ERROR · v6.1» ni cuadro de reparación al abrir.

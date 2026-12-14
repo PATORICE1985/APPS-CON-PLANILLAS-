@@ -26,7 +26,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "6.5.2"
+VERSION = "6.5.3"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -266,7 +266,7 @@ def dv(tipo, sqref, error_titulo, error, formula1, operador=None, estilo=None, p
 LIMITE_FILAS = 6000
 
 
-TIPOS_MOV = '"INGRESO,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTROS"'
+TIPOS_MOV = '"INCORPORACIÓN,DEVOLUCIÓN,COBRO,PRÓRROGA,REINGRESO,OTROS"'
 MOV_INI_XML = 10          # primera fila de la bitácora en MOVIMIENTOS (arriba: botones y contadores del mes)
 REG_INI, REG_MAX = 10, 209     # REGISTRAR: filas de folios
 ENT_INI, ENT_MAX = 9, 308      # ENTREGAR: filas de la lista
@@ -319,12 +319,12 @@ def hoja_movimientos(ctrls):
             (15.7109375, 3), (30.7109375, 3), (24.7109375, 3), (50.7109375, 3), (54.7109375, 3), (52.7109375, 3), (24.7109375, 3)]
     rotulos = ["Fecha del documento", "Tipo", "N° documento Garantías", "Folio", "Reemplaza a (folio antiguo)", "RUT del correo (opcional)", "Fecha de retiro",
                "Retira: nombre", "Retira: RUT", "Observación"]
-    contadores = ["Ingresos por aplicar", "Reingresos por aplicar", "Prórrogas por aplicar", "Con error", "GLOBAL: OK", "GLOBAL: por revisar", "GLOBAL: esperados", "Total abiertos",
+    contadores = ["Incorporaciones por aplicar", "Reingresos por aplicar", "Prórrogas por aplicar", "Con error", "GLOBAL: OK", "GLOBAL: por revisar", "GLOBAL: esperados", "Total abiertos",
                   "PARA DEVOLUCIÓN (hoy)", "EN CUSTODIA (hoy)"]
     L = "ABCDEFGHIJKLMNO"
     f = ""
     f += fila(1, "23.25", [("A", 8, "MOVIMIENTOS — BITÁCORA DEL MES (solo lectura)")], 15)
-    f += fila(2, None, [("A", 2, "Aquí queda lo que registraste: no se escribe a mano. Las salidas (devolución, cobro, otros) ya se aplicaron al registrarlas; los ingresos, reingresos y prórrogas nuevas entran a CUSTODIA con CERRAR MES. Las filas cerradas no se tocan.")], 15)
+    f += fila(2, None, [("A", 2, "Aquí queda lo que registraste: no se escribe a mano. Las salidas (devolución, cobro, otros) ya se aplicaron al registrarlas; las incorporaciones, reingresos y prórrogas nuevas entran a CUSTODIA con CERRAR MES. Las filas cerradas no se tocan.")], 15)
     f += fila(3, "30", [], 15)
     f += fila(4, None, [("A", 9, "ESTE MES — movimientos abiertos")] + [(L[i], 9, None) for i in range(1, 10)], 15)
     f += fila(5, "32.1", [(L[i], 10, r) for i, r in enumerate(contadores)], 15)
@@ -381,7 +381,7 @@ def hoja_registrar(ctrls):
     cols = [(18.7109375, 3), (18.7109375, 3), (28.7109375, 3), (28.7109375, 3), (36.7109375, 3), (16.7109375, 3), (16.7109375, 3), (34.7109375, 3), (40.7109375, 3), (60.7109375, 3)]
     f = ""
     f += fila(1, "23.25", [("A", 8, "REGISTRAR — llegó un correo de Garantías")], 10)
-    f += fila(2, None, [("A", 2, "1) Elige el tipo, anota el N° y la fecha del correo (una sola vez)  2) Escribe o pega los folios (columna A)  3) REVISAR (ver qué pasará) y REGISTRAR LOS OK. Las salidas se aplican al instante; los ingresos entran con CERRAR MES.")], 10)
+    f += fila(2, None, [("A", 2, "1) Elige el tipo, anota el N° y la fecha del correo (una sola vez)  2) Escribe o pega los folios (columna A)  3) REVISAR (ver qué pasará) y REGISTRAR LOS OK. Las salidas se aplican al instante; las incorporaciones entran con CERRAR MES.")], 10)
     f += fila(3, "30", [("A", 3, None)], 10)
     f += fila(4, "8", [("A", 3, None)], 10)
     f += fila(5, "26", [("A", 9, "Tipo de correo"), ("B", 7, None), ("C", 9, "N° del documento (Garantías)"), ("D", 24, None), ("E", 9, "Fecha del correo"), ("F", 21, None)], 10)
@@ -393,8 +393,8 @@ def hoja_registrar(ctrls):
     for r in range(REG_INI, REG_MAX + 1):
         f += fila(r, None, [("A", 7, None), ("B", 7, None), ("C", 24, None), ("D", 25, None), ("E", 25, None), ("F", 25, None), ("G", 26, None), ("H", 25, None), ("I", 25, None), ("J", 25, None)], 10)
     pane = '<pane ySplit="9" topLeftCell="A10" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B5" sqref="B5"/>'
-    vals = [dv("list", "B5", "Tipo", "Elige un tipo de la lista: INGRESO, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS.", TIPOS_MOV, prompt_titulo="Tipo de correo",
-               prompt="INGRESO: llega a custodia · DEVOLUCIÓN: sale, queda PARA DEVOLUCIÓN · COBRO: sale ENVIADA A COBRO · PRÓRROGA: entra el nuevo y sale el antiguo · REINGRESO: vuelve a custodia · OTROS: caso puntual (Observación obligatoria)"),
+    vals = [dv("list", "B5", "Tipo", "Elige un tipo de la lista: INCORPORACIÓN, DEVOLUCIÓN, COBRO, PRÓRROGA, REINGRESO u OTROS.", TIPOS_MOV, prompt_titulo="Tipo de correo",
+               prompt="INCORPORACIÓN: llega a custodia · DEVOLUCIÓN: sale, queda PARA DEVOLUCIÓN · COBRO: sale ENVIADA A COBRO · PRÓRROGA: entra el nuevo y sale el antiguo · REINGRESO: vuelve a custodia · OTROS: caso puntual (Observación obligatoria)"),
             dv("date", "F5", "Fecha", "Escribe una fecha válida (dd-mm-aaaa).", "36526", operador="greaterThan")]
     cf = ('<conditionalFormatting sqref="J%d:J%d">'
           '<cfRule type="expression" dxfId="12" priority="1"><formula>LEFT($J%d,2)="OK"</formula></cfRule>'
@@ -709,7 +709,7 @@ def main(orig, bas, modelo, salida, carga=None):
         (">Documentos que salieron de CUSTODIA (devueltos o hechos efectivos), con fecha y período de la baja.<",
          ">Documentos que salieron de CUSTODIA, con fecha, período, motivo y observación (quién retiró, N° de documento) de la baja.<", "hist A2"),
         (">Folios de la GLOBAL que no se encontraron en el arqueo. Cada mes vuelven a POR ARQUEAR marcados como INCIDENCIA PREVIA.<",
-         ">Aquí no se escribe: se llena sola en CONSOLIDAR ARQUEO (NO ENCONTRADO). Cada mes vuelven a POR ARQUEAR como INCIDENCIA PREVIA y quedan RESUELTA cuando la boleta llega (ingreso en la bitácora o ENCONTRADO).  PARA INFORMAR A GARANTÍAS usa las columnas V:Z y los botones: ARMAR FUNDAMENTOS → REVISAR → PREPARAR CORREO (escribe antes su correo en G4) → MARCAR COMO ENVIADA.<", "incid A2"),
+         ">Aquí no se escribe: se llena sola en CONSOLIDAR ARQUEO (NO ENCONTRADO). Cada mes vuelven a POR ARQUEAR como INCIDENCIA PREVIA y quedan RESUELTA cuando la boleta llega (incorporación en la bitácora o ENCONTRADO).  PARA INFORMAR A GARANTÍAS usa las columnas V:Z y los botones: ARMAR FUNDAMENTOS → REVISAR → PREPARAR CORREO (escribe antes su correo en G4) → MARCAR COMO ENVIADA.<", "incid A2"),
         (">Documentos verificados físicamente en las cajas. Solo crece con CONSOLIDAR ARQUEO y solo se rebaja con PROCESAR BAJAS.<",
          ">Boletas que están HOY en las cajas fuertes. Entran con CERRAR MES o CONSOLIDAR ARQUEO y salen al registrar un correo de devolución o cobro en REGISTRAR (pasan a PARA DEVOLUCIÓN o al HISTORIAL BAJAS). Color de F.Término: rojo vence en 30 días o menos · naranja 31 a 60 · amarillo 61 a 90 · gris ya vencida (informativo).<", "custodia A2"),
         (">Documentos de la GLOBAL que no están en CUSTODIA. Marca la columna amarilla RESULTADO y luego presiona CONSOLIDAR ARQUEO.<",

@@ -43,7 +43,7 @@
 
 | Tipo | Cuándo | Qué pasa **apenas lo registras** |
 |---|---|---|
-| **INGRESO** | Llega una boleta (correo «INC N° …») | Queda anotado; **entra a CUSTODIA al CERRAR MES** (con los datos de la GLOBAL) |
+| **INCORPORACIÓN** | Llega una boleta (correo «INC N° …») | Queda anotado; **entra a CUSTODIA al CERRAR MES** (con los datos de la GLOBAL) |
 | **DEVOLUCIÓN** | Garantías informa una devolución (con su N°) | **Sale de CUSTODIA y pasa a PARA DEVOLUCIÓN** (archivador por RUT) con su N° de devolución |
 | **COBRO** | Garantías pide la boleta para cobro («enviada a cobro, punto») | **Sale de CUSTODIA → HISTORIAL BAJAS** (motivo COBRO). Si no se cobra y vuelve: REINGRESO |
 | **PRÓRROGA** | «Incorporación prórroga»: devolver X, incorpora Y | Folio = el **nuevo** (col. A), «Reemplaza a» = el **antiguo** (col. B). El antiguo **sale ahora y queda PARA DEVOLUCIÓN** («Reemplazada por el folio Y»); el nuevo **entra a CUSTODIA al CERRAR MES** |
@@ -61,7 +61,7 @@
 
 ### 2.3 Otras consultas
 - **BUSCAR FOLIO** (en cualquier hoja): dice en qué hoja está el folio y su estado.
-- **MOVIMIENTOS → ANULAR FILA:** borra una fila **abierta** de la bitácora (por ejemplo un INGRESO aún no cerrado). Las salidas ya aplicadas (devolución, cobro, otros) quedan marcadas «aplicado al registrar» y **no se anulan**: si te equivocaste, registra un **REINGRESO** del folio (desde PARA DEVOLUCIÓN vuelve a CUSTODIA en el acto). **RESUMEN DEL MES:** la cuenta del mes.
+- **MOVIMIENTOS → ANULAR FILA:** borra una fila **abierta** de la bitácora (por ejemplo una INCORPORACIÓN aún no cerrada). Las salidas ya aplicadas (devolución, cobro, otros) quedan marcadas «aplicado al registrar» y **no se anulan**: si te equivocaste, registra un **REINGRESO** del folio (desde PARA DEVOLUCIÓN vuelve a CUSTODIA en el acto). **RESUMEN DEL MES:** la cuenta del mes.
 - **PARA DEVOLUCIÓN:** se mantiene ordenada por RUT del deudor (y por N° de devolución) para ubicar el archivador.
 
 ## 3. Fin de mes — zona «ARQUEO Y CIERRE DE MES» de INICIO (en orden)
@@ -71,7 +71,7 @@
    - **Las incidencias vigentes** (por ejemplo las 44 de octubre) **vuelven cada mes** a esta lista con la alerta «INCIDENCIA PREVIA»: se marcan igual que las demás. **ENCONTRADO** → entra a CUSTODIA y su incidencia queda RESUELTA. **NO ENCONTRADO** → **se actualiza la misma incidencia** (nuevo período revisado y tu observación se suma al detalle): **no se duplica**. Si la dejas sin marcar, sigue pendiente y su incidencia no se revisa este mes.
 3. **CONSOLIDAR ARQUEO:** los ENCONTRADOS pasan a CUSTODIA; los NO ENCONTRADOS quedan en INCIDENCIAS.
 4. **REVISAR BAJAS:** lo que está en CUSTODIA, Contabilidad ya no informa y no hay correo que lo explique: elige el motivo y **PROCESAR BAJAS**.
-5. **CERRAR MES:** entran a CUSTODIA los ingresos, reingresos desde historial y las prórrogas nuevas ya firmes; las incidencias que llegaron quedan RESUELTAS; las filas aplicadas se archivan en la bitácora y **se guarda la foto mensual de las cifras** (INFORMES).
+5. **CERRAR MES:** entran a CUSTODIA las incorporaciones, reingresos desde historial y las prórrogas nuevas ya firmes; las incidencias que llegaron quedan RESUELTAS; las filas aplicadas se archivan en la bitácora y **se guarda la foto mensual de las cifras** (INFORMES).
 
 **Respaldos:** antes de cargar la GLOBAL, consolidar, dar de baja o cerrar el mes se guarda **una copia cada vez** en la carpeta `Respaldos`, junto al archivo (si el libro está en la nube, en `Documentos\Respaldos CUSTODIA`). En el día a día —**registrar una salida o entregar**— se guarda **la primera copia del día** (desde que abres el libro) y esa misma sirve para los registros siguientes: copiar el libro entero (≈ 30 MB) tarda y, así, cada boleta se mueve en segundos. Si prefieres una copia en cada registro, se cambia `RESPALDO_CADA_REGISTRO` a `True` en el módulo `modCustodia`. Si el respaldo falla, **no se sigue**.
 
@@ -114,4 +114,5 @@ Los mensajes de error indican el **paso** en que falló, el detalle y la ruta de
 5. Menú **Depurar → Compilar VBAProject**: no debe mostrar ningún error (si lo muestra, mándame el pantallazo y vuelve a la copia).
 6. Cierra el editor y **guarda** el libro como `.xlsm`. Los botones, las hojas, las marcas y la GLOBAL cargada quedan como estaban; los mensajes de las macros mostrarán la versión nueva en el título.
 **Desde la v6.5:** además, la hoja INCIDENCIAS necesita sus columnas V:Z y 4 botones. No hace falta reemplazar el libro: después de importar el módulo presiona `Alt + F8` → elige `InstalarIncidenciasGarantias` → *Ejecutar* (también se instalan solas la primera vez que se corre cualquiera de las 4 macros). No toca ninguna incidencia.
+**Desde la v6.5.3:** el tipo de correo «INGRESO» pasó a llamarse **INCORPORACIÓN**. No hay que hacer nada más: al importar el módulo, **guarda, cierra y vuelve a abrir el libro**; al abrir, la lista de *Tipo* de REGISTRAR y la tarjeta «Incorporaciones por aplicar» de MOVIMIENTOS se actualizan solas (no toca ningún dato; los movimientos antiguos que dicen INGRESO se entienden igual).
 Vale para libros v6.1 o posteriores. No reemplaces el archivo de trabajo por el `.xlsm` entregado si ya cargaste datos del mes: ese parte desde la carga de octubre.
