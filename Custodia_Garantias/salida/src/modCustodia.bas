@@ -35,7 +35,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.5.4"
+Public Const VERSION_MACRO As String = "6.5.5"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -261,6 +261,7 @@ Public Sub AlAbrir()
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
     AsegurarTipoIncorporacion                      ' v6.5.3: la lista de Tipo de REGISTRAR dice INCORPORACIÓN (libros anteriores: se actualiza sola)
     AsegurarBotonImprimirBajas                     ' v6.5.4: botón IMPRIMIR BAJAS en la hoja BAJAS (libros anteriores: se agrega solo)
+    InstalarIncidenciasAlAbrir                     ' v6.5.5: columnas V:Z y botones de INCIDENCIAS en libros anteriores a la v6.5 (con copia de seguridad y comprobación)
     Application.EnableEvents = True                ' las hojas REGISTRAR y ENTREGAR usan un evento para mostrar los datos del folio
     Application.Goto Hoja(H_INICIO).Range("A1"), True
     Application.ScreenUpdating = True
@@ -1435,6 +1436,58 @@ Private Sub AsegurarBotonImprimirBajas()
         .Name = "Btn_ImprimirBajas"
     End With
     Proteger ws
+End Sub
+
+' v6.5.5: en un libro anterior a la v6.5 (por ejemplo la v6.4.1) las columnas V:Z, el destinatario (G4) y los 4 botones de INCIDENCIAS no existían y
+' había que instalarlos a mano. Ahora se instalan solos al abrir el libro, UNA sola vez, con estas garantías:
+'   1) antes se guarda una copia de seguridad del libro entero (si no se puede guardar, NO se cambia nada);
+'   2) solo se agregan columnas y botones: las incidencias (columnas A:U) no se modifican;
+'   3) al terminar se comparan, celda por celda, las incidencias de antes y de después y se avisa el resultado.
+' Si el libro ya los tiene (libros armados con la v6.5 o posterior), no hace nada.
+Private Sub InstalarIncidenciasAlAbrir()
+    Dim ws As Worksheet, nI As Long, antes As Variant, despues As Variant, r As Long, c As Long, difs As Long
+    Dim ruta As String, msgErr As String, numErr As Long
+
+    On Error GoTo Fallo
+    Set ws = Hoja(H_INC)
+    If Txt(ws.Cells(5, C_INC_FUND).Value2) <> "" And Txt(ws.Cells(5, C_INC_RESP).Value2) <> "" Then Exit Sub      ' ya está instalado
+    nI = NumFilas(ws)
+    If nI > 0 Then antes = ws.Range(ws.Cells(FILA_INI, 1), ws.Cells(FILA_INI + nI - 1, C_INC_ESTADO)).Value2
+    If Not Respaldo("antes_instalar_incidencias", ruta) Then Exit Sub          ' sin copia de seguridad no se toca nada (Respaldo ya avisó)
+    If Not AsegurarColumnasGarantias() Then Exit Sub                           ' si algo falla, avisa y no cambia ninguna incidencia
+
+    If nI > 0 Then
+        Set ws = Hoja(H_INC)
+        despues = ws.Range(ws.Cells(FILA_INI, 1), ws.Cells(FILA_INI + nI - 1, C_INC_ESTADO)).Value2
+        For r = 1 To nI
+            For c = 1 To C_INC_ESTADO
+                If Txt(antes(r, c)) <> Txt(despues(r, c)) Then difs = difs + 1
+            Next c
+        Next r
+    End If
+    Application.ScreenUpdating = True
+    If difs = 0 Then
+        Msj "La hoja INCIDENCIAS quedó lista para informar a Garantías:" & vbCrLf & vbCrLf & _
+            "   • columnas nuevas V:Z (Fundamento, Solicitud, ¿Lista?, Enviada, Respuesta)" & vbCrLf & _
+            "   • casilla del destinatario en G4" & vbCrLf & _
+            "   • 4 botones: ARMAR FUNDAMENTOS · REVISAR · PREPARAR CORREO A GARANTÍAS · MARCAR COMO ENVIADA" & vbCrLf & vbCrLf & _
+            "Comprobado: las " & nI & " incidencias quedaron exactamente iguales (no se modificó ningún dato)." & vbCrLf & _
+            "Copia de seguridad previa: " & ruta & vbCrLf & vbCrLf & _
+            "Siguiente paso: escribe el correo de Garantías en G4 y presiona ARMAR FUNDAMENTOS. Guarda el libro (Ctrl+G).", vbInformation, "Incidencias para Garantías · v" & VERSION_MACRO
+    Else
+        Msj "ATENCIÓN: la hoja INCIDENCIAS quedó con las columnas y botones nuevos, pero la comprobación encontró " & difs & " celda(s) distintas en las incidencias." & vbCrLf & vbCrLf & _
+            "No guardes el libro. Ciérralo sin guardar y abre la copia de seguridad:" & vbCrLf & ruta & vbCrLf & vbCrLf & "Avísame y lo reviso.", vbCritical, "Incidencias para Garantías · v" & VERSION_MACRO
+    End If
+    Exit Sub
+
+Fallo:
+    numErr = Err.Number: msgErr = Err.Description
+    On Error Resume Next
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    ProtegerTodas
+    Msj "No se pudo preparar la hoja INCIDENCIAS al abrir el libro." & vbCrLf & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
+        "No se cambió ninguna incidencia." & IIf(ruta <> "", vbCrLf & "Copia de seguridad previa: " & ruta, ""), vbExclamation, "Incidencias para Garantías · v" & VERSION_MACRO
 End Sub
 
 '==============================================================================

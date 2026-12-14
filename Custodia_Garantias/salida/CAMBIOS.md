@@ -2,6 +2,19 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
+## 0. Versión 6.5.5 (las columnas y botones de INCIDENCIAS se instalan solos en libros anteriores; sin perder datos)
+
+Origen: el libro de trabajo de noviembre seguía con las macros **v6.4.1**: la hoja INCIDENCIAS no tenía las columnas V:Z ni los botones para informar a Garantías (ARMAR FUNDAMENTOS · REVISAR · PREPARAR CORREO · MARCAR COMO ENVIADA), aunque las 44 incidencias estaban completas. La función existía desde la v6.5, pero en un libro anterior solo se instalaba ejecutando a mano `InstalarIncidenciasGarantias` (Alt + F8), un paso fácil de pasar por alto. **No se había perdido ningún dato.**
+
+| Qué | Cómo queda |
+|---|---|
+| `InstalarIncidenciasAlAbrir` (desde `AlAbrir`) | Al abrir un libro que aún no tiene las columnas V:Z, las instala **una sola vez**: columnas V:Z, casilla del destinatario (G4) y los 4 botones. Si ya las tiene, no hace nada. |
+| Copia de seguridad | **Antes** de tocar la hoja guarda una copia del libro entero (carpeta `Respaldos`). Si no puede guardarla, **no cambia nada** y avisa. |
+| Comprobación | Después compara, **celda por celda**, las incidencias (columnas A:U) de antes y de después y lo informa: «las N incidencias quedaron exactamente iguales». Si encontrara una diferencia, avisa en rojo con la ruta de la copia. |
+| `actualizar_macros.py` (herramientas/sin_excel) | Pone las macros nuevas en una **copia del libro en uso** sin Excel y sin tocar nada más: reemplaza solo `xl/vbaProject.bin`; las demás partes quedan byte a byte iguales (lo comprueba al terminar). Es el equivalente a MANUAL §7, pero ya hecho. |
+
+- Verificación: `verificar_xlsm.py` agrega 1 comprobación (instalador con copia previa y comparación); lint 0 observaciones. **Pendiente: probar en Excel real** (PRUEBAS_V6 A05).
+
 ## 0. Versión 6.5.4 (botón IMPRIMIR BAJAS en la hoja BAJAS)
 
 Origen: al revisar las 99 bajas de noviembre «una por una», Tesorería necesita una lista para imprimir, parecida a la de POR ARQUEAR, donde anotar a mano lo que se encuentra en la caja y lo que se decide.

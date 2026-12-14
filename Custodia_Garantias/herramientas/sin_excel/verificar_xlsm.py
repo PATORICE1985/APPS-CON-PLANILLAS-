@@ -169,7 +169,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.5.4"' in fuente_bas, "el módulo es la v6.5.4 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5.5"' in fuente_bas, "el módulo es la v6.5.5 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
 _cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
 chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
@@ -237,6 +237,13 @@ for mm in re.finditer(r'macro="\[0\]!(\w+)"><anchor[^>]*><from><xdr:col>(\d+)</x
     _btb.append((mm.group(1), _cb[int(mm.group(2))] + int(mm.group(3)) // 9525, _cb[int(mm.group(4))] + int(mm.group(5)) // 9525))
 chk([b_[0] for b_ in _btb] == ["IrInicio", "ProcesarBajas", "BuscarFolio", "ImprimirBajas"] and all(_btb[i][2] <= _btb[i + 1][1] for i in range(len(_btb) - 1)) and all(b_[2] > b_[1] for b_ in _btb),
     "BAJAS: 4 botones en una sola fila, sin superponerse (%s)" % ", ".join("%s %d-%d px" % b_ for b_ in _btb))
+# --- v6.5.5: en un libro anterior a la v6.5, las columnas V:Z y los botones de INCIDENCIAS se instalan solos al abrir, con copia de seguridad y comprobación
+_ii = re.search(r"^Private Sub InstalarIncidenciasAlAbrir\(\).*?^End Sub", fuente_bas, re.M | re.S)
+_aa2 = re.search(r"^Public Sub AlAbrir\(\).*?^End Sub", fuente_bas, re.M | re.S)
+_ii_t = _ii.group(0) if _ii else ""
+chk(_ii and _aa2 and "InstalarIncidenciasAlAbrir" in _aa2.group(0) and _ii_t.index('Respaldo("antes_instalar_incidencias"') < _ii_t.index("AsegurarColumnasGarantias()")
+    and "If Not Respaldo(" in _ii_t and "Txt(antes(r, c)) <> Txt(despues(r, c))" in _ii_t and "las \" & nI & \" incidencias quedaron exactamente iguales" in _ii_t.replace('" & nI & "', '\" & nI & \"'),
+    "módulo: AlAbrir instala INCIDENCIAS Garantías solo en libros anteriores: antes guarda copia de seguridad (si falla, no cambia nada) y después compara las incidencias celda por celda")
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 
