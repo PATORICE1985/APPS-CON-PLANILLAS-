@@ -3,7 +3,7 @@ encontró en las planillas de Garantías), SIN Excel y sin tocar nada más.
 
 Uso:   python3 -I -W ignore prellenar_bajas.py  entrada.xlsm  salida.xlsm  observaciones.json  [--sobrescribir]
 
-  observaciones.json   {"790332": "PRÓRROGA D.2466 · 10-11-2026 · folio nuevo 819114", "812382": "..."}   (folio -> texto)
+  observaciones.json   {"900001": "PRÓRROGA D.1 · 01-01-2026 · folio nuevo 900101", "900002": "..."}   (folio -> texto)
 
 - Solo escribe celdas V de filas de BAJAS cuyo folio (columna L) esté en el JSON. No toca ACCIÓN (U), ni las demás hojas, ni los macros:
   el resto del archivo queda byte a byte igual (como prellenar_incidencias.py).
