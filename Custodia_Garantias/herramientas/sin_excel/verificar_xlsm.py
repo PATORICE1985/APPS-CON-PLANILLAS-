@@ -110,7 +110,7 @@ macros = []
 for n in zx.namelist():
     if re.match(r"xl/worksheets/sheet\d+\.xml", n):
         macros += re.findall(r'macro="\[0\]!([A-Za-z]+)"', zx.read(n).decode())
-NB = 42                                           # controles de formulario (INICIO ya no tiene: v6.1 usa formas con macro)
+NB = 43                                           # controles de formulario (INICIO ya no tiene: v6.1 usa formas con macro; v6.5.4 agrega IMPRIMIR BAJAS)
 chk(len(macros) == NB, f"{NB} botones de formulario con macro asignada en las demás hojas ({len(macros)} encontrados)")
 fuente = open(bas, "rb").read().decode("cp1252")
 faltan = sorted({m for m in macros if not re.search(r"^Public Sub %s\(\)" % m, fuente, re.M)})
@@ -169,7 +169,7 @@ chk(sheets_cn == ["Hoja%d" % i for i in range(1, 13)], "codeName de las 12 hojas
 kvba = dict(re.findall(r'Private Const (K_[A-Z0-9_]+) As String = "([A-Z]+\d+)"', fuente_bas))
 chk(kvba == di.DIRECCIONES, "las constantes K_* del módulo (portada) coinciden con las celdas que arma inicio_diseno.py %s" % ({k: (kvba.get(k), v) for k, v in di.DIRECCIONES.items() if kvba.get(k) != v} or ""))
 chk('Private Const H_PDEV As String = "PARA DEVOLUCIÓN"' in fuente_bas and 'Private Const H_INF As String = "INFORMES"' in fuente_bas and "K_RUT" not in fuente_bas
-    and 'VERSION_MACRO As String = "6.5.3"' in fuente_bas, "el módulo es la v6.5.3 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
+    and 'VERSION_MACRO As String = "6.5.4"' in fuente_bas, "el módulo es la v6.5.4 y apunta a las hojas PARA DEVOLUCIÓN e INFORMES")
 # --- v6.5 · INCIDENCIAS PARA GARANTÍAS: las constantes del módulo coinciden con el libro y las 4 macros existen
 _cv = dict((k, int(v)) for k, v in re.findall(r"Private Const (C_INC_FUND|C_INC_SOLIC|C_INC_LISTA|C_INC_ENVIADA|C_INC_RESP|NC_INC_EXT) As Long = (\d+)", fuente_bas))
 chk(_cv == {"C_INC_FUND": 22, "C_INC_SOLIC": 23, "C_INC_LISTA": 24, "C_INC_ENVIADA": 25, "C_INC_RESP": 26, "NC_INC_EXT": 26} and 'Private Const CELDA_PARA As String = "G4"' in fuente_bas,
@@ -214,6 +214,29 @@ chk(_prompt_dv and len(_prompt_dv.group(1)) <= 255 and len(_tipos_bas.group(1)) 
 _bas_sin_inst = fuente_bas.replace(_m_as.group(0), "") if _m_as else fuente_bas
 chk(re.search(r'"Ingresos? (por aplicar|explicados)', _bas_sin_inst) is None and "Tipo (INGRESO /" not in fuente_bas and "INGRESO / DEVOLUCIÓN" not in fuente_bas,
     "módulo: los textos que ve el usuario dicen «incorporación» (no «ingreso») en los tipos de correo")
+# --- v6.5.4: IMPRIMIR BAJAS (lista de revisión de las bajas, mismo formato que la lista de arqueo) y su botón en la hoja BAJAS
+_ib = re.search(r"^Public Sub ImprimirBajas\(\).*?^End Sub", fuente_bas, re.M | re.S)
+chk(_ib and "ClaveOrdenFolio(b(sel(i), C_FOLIO))" in _ib.group(0) and "OrdenarIndices clave, ord, n" in _ib.group(0) and "ReDim datos(1 To n, 1 To 10)" in _ib.group(0)
+    and 'cab = Array("Folio", "T", "Docto.", "Emisor", "Deudor garantía", "F. término", "Antecedente en planillas de Garantías"' in _ib.group(0)
+    and "Monto" not in _ib.group(0) and "Glosa" not in _ib.group(0) and "SpecialCells(xlCellTypeVisible)" in _ib.group(0) and "BorrarHojaImpresion" in _ib.group(0)
+    and "LISTA DE REVISIÓN · BAJAS" in _ib.group(0) and "Revisado por:" in _ib.group(0),
+    "módulo: IMPRIMIR BAJAS ordena por folio, respeta los filtros, imprime 10 columnas sin montos y usa la hoja temporal de impresión")
+chk(_ib and not re.search(r"wsB\.(Range|Cells)\([^)]*\)\.(Value2|Value|ClearContents|Delete)\s*=?", _ib.group(0).replace("wsB.Range(wsB.Cells(FILA_INI, C_FOLIO), wsB.Cells(u, C_FOLIO)).SpecialCells", "")),
+    "módulo: IMPRIMIR BAJAS no escribe ni borra nada en BAJAS (solo lee)")
+_ab = re.search(r"^Private Sub AsegurarBotonImprimirBajas\(\).*?^End Sub", fuente_bas, re.M | re.S)
+_aa = re.search(r"^Public Sub AlAbrir\(\).*?^End Sub", fuente_bas, re.M | re.S)
+chk(_ab and _aa and "AsegurarBotonImprimirBajas" in _aa.group(0) and "Hoja(H_BAJ)" in _ab.group(0) and 'OnAction = "ImprimirBajas"' in _ab.group(0) and "If hay Then Exit Sub" in _ab.group(0),
+    "módulo: AlAbrir agrega el botón IMPRIMIR BAJAS en libros anteriores (si ya está, no hace nada)")
+_sb = zx.read("xl/worksheets/sheet5.xml").decode()
+_wb_ = []
+for mm in re.finditer(r'<col min="(\d+)" max="(\d+)" width="([\d.]+)"', _sb):
+    _wb_ += [int(round(float(mm.group(3)) * 7))] * (int(mm.group(2)) - int(mm.group(1)) + 1)
+_cb = [sum(_wb_[:i]) for i in range(len(_wb_) + 1)]
+_btb = []
+for mm in re.finditer(r'macro="\[0\]!(\w+)"><anchor[^>]*><from><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff>.*?<to><xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff>', _sb):
+    _btb.append((mm.group(1), _cb[int(mm.group(2))] + int(mm.group(3)) // 9525, _cb[int(mm.group(4))] + int(mm.group(5)) // 9525))
+chk([b_[0] for b_ in _btb] == ["IrInicio", "ProcesarBajas", "BuscarFolio", "ImprimirBajas"] and all(_btb[i][2] <= _btb[i + 1][1] for i in range(len(_btb) - 1)) and all(b_[2] > b_[1] for b_ in _btb),
+    "BAJAS: 4 botones en una sola fila, sin superponerse (%s)" % ", ".join("%s %d-%d px" % b_ for b_ in _btb))
 # --- v6.3 velocidad: las macros del día a día mantienen la pantalla quieta y se restaura SIEMPRE; REGISTRAR solo borra las filas que salen de CUSTODIA
 bas_sin_com = re.sub(r"(?m)^\s*'.*$", "", fuente_bas)
 
@@ -442,7 +465,7 @@ fila_de = {m: int(r1) + 1 for m, (c1, o1, r1, ro1, c2, o2, r2) in zip(macros_f, 
 chk(all(di.FILA["bdia"] < fila_de[m] < di.FILA["barq"] for m in ("IrRegistrar", "IrEntregar", "IrMovimientos", "IrCustodia", "IrParaDevolucion", "IrHistorial", "IrIncidencias", "IrGlobal", "IrInformes", "BuscarFolio"))
     and all(fila_de[m] > di.FILA["barq"] for m in ("CargarGlobal", "IrPorArquear", "ConsolidarArqueo", "IrBajas", "CerrarMes")), "INICIO: cada botón queda dentro de su zona (día a día / arqueo y cierre)")
 chk(set(macros) >= {"RevisarRegistro", "RegistrarLote", "LimpiarRegistro", "BuscarEntrega", "VerPendientes", "LimpiarEntrega", "RegistrarEntrega", "ReimprimirComprobante",
-                    "ActualizarInformes", "ImprimirInformes", "AnularFila", "ResumenMes", "ImprimirPorArquear"},
+                    "ActualizarInformes", "ImprimirInformes", "AnularFila", "ResumenMes", "ImprimirPorArquear", "ImprimirBajas"},
     "macros de botones de las demás hojas: registrar, entregar (+ comprobante), PARA DEVOLUCIÓN, INFORMES, bitácora e impresión")
 chk("Boletas que están HOY" in str(wb["CUSTODIA"]["A2"].value) and "Color de F.Término" in str(wb["CUSTODIA"]["A2"].value), "CUSTODIA: la descripción explica que es lo que hay en las cajas fuertes y los colores de vencimiento")
 

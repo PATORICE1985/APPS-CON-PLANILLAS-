@@ -35,7 +35,7 @@ Option Explicit
 ' Requiere Windows (usa Scripting.Dictionary).
 '==============================================================================
 
-Public Const VERSION_MACRO As String = "6.5.3"
+Public Const VERSION_MACRO As String = "6.5.4"
 Private Const CLAVE As String = "tesoreria"        ' clave de protección de hojas
 Private Const TIT As String = "Control de Custodia"
 
@@ -260,6 +260,7 @@ Public Sub AlAbrir()
     BorrarHojaImpresion                            ' por si una impresión anterior quedó a medias
     ProtegerTodas                                  ' UserInterfaceOnly no se guarda en el archivo: se reaplica
     AsegurarTipoIncorporacion                      ' v6.5.3: la lista de Tipo de REGISTRAR dice INCORPORACIÓN (libros anteriores: se actualiza sola)
+    AsegurarBotonImprimirBajas                     ' v6.5.4: botón IMPRIMIR BAJAS en la hoja BAJAS (libros anteriores: se agrega solo)
     Application.EnableEvents = True                ' las hojas REGISTRAR y ENTREGAR usan un evento para mostrar los datos del folio
     Application.Goto Hoja(H_INICIO).Range("A1"), True
     Application.ScreenUpdating = True
@@ -1193,6 +1194,248 @@ End Function
 Private Function EscHF(ByVal s As String) As String
     EscHF = Replace(s, "&", "&&")
 End Function
+
+'==============================================================================
+' LISTA DE REVISIÓN DE BAJAS (v6.5.4) - botón IMPRIMIR BAJAS de la hoja BAJAS
+' Imprime los documentos de BAJAS (las filas visibles: respeta los filtros) en el mismo formato de la lista de arqueo: hoja Carta horizontal,
+' ordenada por folio (como están en las cajas), sin montos, con espacio para anotar a mano. En «Antecedente» sale lo escrito en la columna
+' Observación de BAJAS (por ejemplo el antecedente de las planillas de Garantías) o, si está vacía, la alerta del documento. Las que dicen
+' «REVISAR» salen resaltadas. No modifica BAJAS: ni datos, ni columnas, ni filtros. Se hace en una hoja temporal que se elimina al terminar.
+'==============================================================================
+Public Sub ImprimirBajas()
+    Dim wsB As Worksheet, wsP As Worksheet, rv As Range, ar As Range
+    Dim b As Variant, datos() As Variant, sel() As Long, cab As Variant, anchos As Variant
+    Dim nTot As Long, n As Long, r As Long, i As Long, ri As Long, u As Long, j As Long
+    Dim periodo As String, etapa As String, msgErr As String, numErr As Long, paginas As Long
+    Dim rutaPdf As String, clave() As String, ord() As Long, ant As String
+    Dim aRev() As Long, nRev As Long
+
+    On Error GoTo Fallo
+    etapa = "leyendo BAJAS"
+    Set wsB = Hoja(H_BAJ)
+    nTot = NumFilas(wsB)
+    If nTot = 0 Then
+        Msj "No hay documentos en BAJAS para imprimir.", vbInformation, TIT
+        Exit Sub
+    End If
+    u = FILA_INI + nTot - 1
+    b = Leer(wsB, NC_BAJ)
+
+    ' --- Filas visibles (respeta los filtros)
+    etapa = "buscando las filas visibles"
+    Set rv = Nothing
+    On Error Resume Next
+    Set rv = wsB.Range(wsB.Cells(FILA_INI, C_FOLIO), wsB.Cells(u, C_FOLIO)).SpecialCells(xlCellTypeVisible)
+    On Error GoTo Fallo
+    If rv Is Nothing Then
+        Msj "El filtro actual no deja ninguna fila visible en BAJAS." & vbCrLf & "Quita el filtro y vuelve a intentarlo.", vbExclamation, TIT
+        Exit Sub
+    End If
+    ReDim sel(1 To nTot)
+    For Each ar In rv.Areas
+        For r = ar.Row To ar.Row + ar.Rows.Count - 1
+            n = n + 1
+            sel(n) = r - FILA_INI + 1
+        Next r
+    Next ar
+    If n = 0 Then
+        Msj "No hay documentos visibles en BAJAS para imprimir.", vbInformation, TIT
+        Exit Sub
+    End If
+
+    ' --- Orden: por folio, de menor a mayor (los folios no numéricos, si los hubiera, van al final)
+    etapa = "ordenando por folio"
+    ReDim clave(1 To n): ReDim ord(1 To n)
+    For i = 1 To n
+        clave(i) = ClaveOrdenFolio(b(sel(i), C_FOLIO))
+        ord(i) = i
+    Next i
+    OrdenarIndices clave, ord, n
+    Erase clave
+
+    ' --- Datos de la lista: Folio, T, Docto., Emisor, Deudor, F. término, Antecedente, En caja (a mano), Acción, Observación (a mano)
+    etapa = "preparando los datos"
+    ReDim datos(1 To n, 1 To 10): ReDim aRev(1 To n)
+    For i = 1 To n
+        ri = sel(ord(i))
+        datos(i, 1) = b(ri, C_FOLIO)
+        datos(i, 2) = b(ri, C_T)
+        datos(i, 3) = b(ri, C_DOCTO)
+        datos(i, 4) = b(ri, 4)                       ' Emisor
+        datos(i, 5) = b(ri, 7)                       ' Deudor Garantía
+        datos(i, 6) = b(ri, C_FTERM)
+        ant = Txt(b(ri, C_BAJ_OBS))
+        If ant = "" And Txt(b(ri, C_BAJ_ALERTA)) <> "" Then ant = "Alerta: " & Txt(b(ri, C_BAJ_ALERTA))
+        datos(i, 7) = TextoSeguro(ant)
+        If InStr(1, ant, "REVISAR", vbBinaryCompare) > 0 Then nRev = nRev + 1: aRev(nRev) = i      ' lo que dice REVISAR sale resaltado
+        datos(i, 9) = Txt(b(ri, C_BAJ_ACCION))       ' el motivo ya elegido en la hoja, si lo hay
+    Next i
+    Erase sel, ord
+    b = Empty
+
+    ' --- Hoja temporal con el formato de impresión
+    etapa = "creando la hoja de impresión"
+    Acelerar True
+    BorrarHojaImpresion
+    Set wsP = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    wsP.Name = HOJA_IMPRESION
+    cab = Array("Folio", "T", "Docto.", "Emisor", "Deudor garantía", "F. término", "Antecedente en planillas de Garantías", "En caja" & vbLf & "E / NE", "Acción" & vbLf & "C·D·P·CJ·R·O", "Observación")
+    anchos = Array(10, 4, 14, 20, 25, 11, 40, 8, 11, 20)
+    For j = 0 To 9
+        wsP.Cells(1, j + 1).Value2 = cab(j)
+        wsP.Columns(j + 1).ColumnWidth = anchos(j)
+    Next j
+    EscribirBloques wsP, 2, datos, n, 10
+    Erase datos
+    wsP.Range("H2:H" & n + 1).Value2 = vbLf          ' fuerza altura de 2 líneas: espacio para anotar a mano (En caja)
+
+    etapa = "dando formato a la lista"
+    With wsP.Range("A1:J" & n + 1)
+        .Font.Name = "Calibri"
+        .Font.Size = 9
+        .VerticalAlignment = xlCenter
+        .WrapText = True
+        .Borders.LineStyle = xlContinuous
+        .Borders.Weight = xlThin
+        .Borders.Color = RGB(128, 128, 128)
+    End With
+    With wsP.Range("A1:J1")
+        .Font.Bold = True
+        .Font.Color = RGB(255, 255, 255)
+        .Interior.Color = RGB(31, 56, 100)
+        .HorizontalAlignment = xlCenter
+    End With
+    wsP.Rows(1).RowHeight = 28
+    wsP.Range("A2:A" & n + 1).Font.Bold = True
+    wsP.Range("A2:C" & n + 1).HorizontalAlignment = xlCenter
+    wsP.Range("F2:F" & n + 1).HorizontalAlignment = xlCenter
+    wsP.Range("F2:F" & n + 1).NumberFormat = "dd-mm-yyyy"
+    wsP.Range("H2:I" & n + 1).HorizontalAlignment = xlCenter
+    wsP.Range("G2:G" & n + 1).Font.Size = 8          ' Antecedente
+    wsP.Range("I2:I" & n + 1).Font.Size = 8          ' Acción ya elegida en la hoja
+    wsP.Range("I2:I" & n + 1).Font.Bold = True
+    ' Bandas y avisos con formato directo (un formato condicional con fórmula depende del idioma de Excel)
+    For i = 1 To n
+        If i Mod 2 = 0 Then wsP.Range(wsP.Cells(i + 1, 1), wsP.Cells(i + 1, 6)).Interior.Color = RGB(242, 242, 242)
+    Next i
+    For i = 1 To nRev
+        With wsP.Cells(aRev(i) + 1, 7)
+            .Font.Bold = True
+            .Font.Color = RGB(156, 0, 6)
+            .Interior.Color = RGB(255, 242, 204)
+        End With
+    Next i
+    wsP.Rows("2:" & n + 1).AutoFit
+    For i = 2 To n + 1
+        If wsP.Rows(i).RowHeight < 27 Then wsP.Rows(i).RowHeight = 27     ' alto mínimo para anotar a mano
+    Next i
+
+    ' --- Página: Carta horizontal, todas las columnas en el ancho de una hoja, títulos repetidos
+    etapa = "configurando la página"
+    periodo = PeriodoActual()
+    On Error Resume Next                              ' sin impresora instalada algunas propiedades fallan: se sigue igual
+    Application.PrintCommunication = False
+    With wsP.PageSetup
+        .PaperSize = xlPaperLetter
+        .Orientation = xlLandscape
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+        .PrintTitleRows = "$1:$1"
+        .LeftMargin = Application.InchesToPoints(0.4)
+        .RightMargin = Application.InchesToPoints(0.4)
+        .TopMargin = Application.InchesToPoints(0.95)
+        .BottomMargin = Application.InchesToPoints(0.75)
+        .HeaderMargin = Application.InchesToPoints(0.3)
+        .FooterMargin = Application.InchesToPoints(0.3)
+        .CenterHorizontally = True
+        .LeftHeader = "&""Calibri,Bold""&13LISTA DE REVISIÓN · BAJAS"
+        .CenterHeader = "&9" & EscHF("Período: " & periodo & " · Corte " & Format(FechaCorte(), "dd-mm-yyyy") & " · En custodia y fuera de la GLOBAL: " & FmtMiles(n) & " documentos · Orden: por folio")
+        .RightHeader = "&9Impreso: " & Format(Now, "dd-mm-yyyy hh:nn")
+        .LeftFooter = "&9Revisado por: ______________________   Fecha: ____/____/______"
+        .CenterFooter = "&8C Cobro · D Devolución · P Prórroga · CJ Canje · R Refoliado · O Otro      |      Tesorería SERVIU Metropolitano"
+        .RightFooter = "&9Página &P de &N"
+    End With
+    Application.PrintCommunication = True
+    paginas = wsP.PageSetup.Pages.Count
+    Err.Clear
+    On Error GoTo Fallo
+
+    ' --- Vista previa (desde ahí se imprime) o, en pruebas, exportar a PDF
+    Acelerar False
+    If gModoPrueba Then
+        gUltimoMensaje = "Impresión bajas | filas=" & n & " | páginas=" & paginas
+        If gPruebaPdf <> "" Then
+            etapa = "exportando a PDF"
+            wsP.ExportAsFixedFormat Type:=xlTypePDF, Filename:=gPruebaPdf, Quality:=xlQualityStandard, OpenAfterPublish:=False
+        End If
+    Else
+        etapa = "mostrando la vista previa (¿hay una impresora instalada?)"
+        On Error Resume Next
+        wsP.PrintPreview
+        If Err.Number <> 0 Then                       ' sin impresora o con la vista previa bloqueada: se guarda la lista en PDF
+            Err.Clear
+            On Error GoTo Fallo
+            etapa = "guardando la lista en PDF"
+            rutaPdf = RutaPdfBajas()
+            wsP.ExportAsFixedFormat Type:=xlTypePDF, Filename:=rutaPdf, Quality:=xlQualityStandard, OpenAfterPublish:=True
+            Msj "No pude abrir la vista previa de impresión, así que guardé la lista en PDF (ábrela e imprime desde ahí):" & vbCrLf & vbCrLf & rutaPdf, vbInformation, TIT
+        End If
+        On Error GoTo Fallo
+    End If
+
+    etapa = "limpiando"
+    BorrarHojaImpresion
+    IrA H_BAJ
+    Exit Sub
+
+Fallo:
+    numErr = Err.Number: msgErr = Err.Description
+    On Error Resume Next
+    Application.PrintCommunication = True
+    Acelerar False
+    BorrarHojaImpresion
+    ProtegerTodas
+    Msj "No se pudo preparar la impresión de las bajas." & vbCrLf & vbCrLf & _
+        "Paso en que falló: " & etapa & vbCrLf & "Detalle: (" & numErr & ") " & msgErr & vbCrLf & vbCrLf & _
+        "Revisa que el equipo tenga una impresora instalada (puede ser PDF) y vuelve a intentarlo." & vbCrLf & _
+        "BAJAS no se modificó.", vbCritical, "Error · v" & VERSION_MACRO
+End Sub
+
+' Ruta del PDF de la lista de revisión de bajas (carpeta Documentos del usuario; si no existe, la temporal)
+Private Function RutaPdfBajas() As String
+    Dim carpeta As String
+    carpeta = Environ$("USERPROFILE") & "\Documents"
+    If Dir(carpeta, vbDirectory) = "" Then carpeta = Environ$("TEMP")
+    RutaPdfBajas = carpeta & "\Lista de revisión BAJAS " & Format(Now, "yyyy-mm-dd hhnn") & ".pdf"
+End Function
+
+' v6.5.4: agrega a la hoja BAJAS el botón IMPRIMIR BAJAS en los libros anteriores (los libros nuevos ya lo traen). No toca ningún dato.
+' Se ejecuta sola al abrir el libro y se puede repetir sin riesgo: si el botón ya está, no hace nada.
+Private Sub AsegurarBotonImprimirBajas()
+    Dim ws As Worksheet, sh As Shape, hay As Boolean, xIzq As Double
+    On Error Resume Next
+    Set ws = Nothing
+    Set ws = Hoja(H_BAJ)
+    If ws Is Nothing Then Exit Sub
+    xIzq = -1
+    For Each sh In ws.Shapes
+        If sh.Type = 8 Then                                           ' msoFormControl
+            If InStr(1, sh.OnAction, "ImprimirBajas", vbTextCompare) > 0 Then hay = True
+            If InStr(1, sh.OnAction, "BuscarFolio", vbTextCompare) > 0 Then xIzq = sh.Left + sh.Width + 6
+        End If
+    Next sh
+    If hay Then Exit Sub
+    If xIzq < 0 Then xIzq = ws.Cells(1, 3).Left + 400                ' por si no se encuentra el botón BUSCAR FOLIO
+    Desproteger ws
+    With ws.Buttons.Add(xIzq, ws.Rows(3).Top + 3, 124, ws.Rows(3).Height - 6)
+        .OnAction = "ImprimirBajas"
+        .Caption = "IMPRIMIR BAJAS"
+        .Font.Bold = True
+        .Name = "Btn_ImprimirBajas"
+    End With
+    Proteger ws
+End Sub
 
 '==============================================================================
 ' INCIDENCIAS PARA GARANTÍAS (v6.5): el informe de incidencias, argumentado y listo para enviar por correo

@@ -27,6 +27,19 @@
 | A03.13 | En una fila cualquiera borra V y escribe solo un **.**; presiona **REVISAR** | X en rojo «FALTA: presiona ARMAR FUNDAMENTOS». Al presionar ARMAR FUNDAMENTOS (responde **No** si pregunta) el texto vuelve a armarse solo |
 | A03.14 | Si en V o W de una fila escribes tu propio texto y vuelves a presionar PREPARAR CORREO | El informe usa **tu** texto en ese documento (la Solicitud distinta aparece en «Antecedentes» como «Solicitud específica: …») |
 
+## A04. Bajas: lista para imprimir — prueba nueva de la v6.5.4 (hacer en una COPIA)
+
+| N° | Haz esto | Debe pasar |
+|---|---|---|
+| A04.1 | Abre el libro (con el módulo v6.5.4 importado si venía de uno anterior) y ve a **BAJAS** | Hay **4 botones** en la fila 3: INICIO · PROCESAR BAJAS · BUSCAR FOLIO · **IMPRIMIR BAJAS**, sin encimarse |
+| A04.2 | Presiona **IMPRIMIR BAJAS** | Vista previa Carta horizontal con **10 columnas**: Folio · T · Docto. · Emisor · Deudor garantía · F. término · Antecedente · En caja E/NE · Acción · Observación. **Sin montos**. Encabezado «LISTA DE REVISIÓN · BAJAS» con el período, el corte y la cantidad |
+| A04.3 | Recorre la lista de arriba abajo | Los folios van **de menor a mayor**; el pie dice «Revisado por … Fecha …», los motivos (C·D·P·CJ·R·O) y «Página x de y» |
+| A04.4 | Con la columna **Observación** de BAJAS escrita (por ejemplo con el antecedente precargado) | La columna «Antecedente» muestra ese texto; los que dicen **REVISAR** salen **resaltados**. Con la Observación vacía sale la Alerta del documento |
+| A04.5 | Elige una ACCIÓN en una fila (sin procesar) y vuelve a imprimir | Esa fila trae el motivo escrito en «Acción»; las demás quedan en blanco para marcar a mano |
+| A04.6 | Filtra BAJAS por una Alerta y vuelve a imprimir | Imprime **solo lo visible**, igualmente por folio |
+| A04.7 | Al terminar, revisa las hojas del libro | **No** quedó ninguna hoja «_IMPRESION» y BAJAS **no cambió** (mismas filas, ACCIÓN y Observación) |
+| A04.8 | Sin impresora instalada | Guarda el PDF en *Documentos* («Lista de revisión BAJAS …pdf») y avisa |
+
 ## A02. Arqueo: lista por folio — prueba nueva de la v6.4 / v6.4.1
 
 | N° | Haz esto | Debe pasar |

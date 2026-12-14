@@ -2,6 +2,22 @@
 
 > El protocolo de pruebas vigente es `PRUEBAS_V6.md`. Los anteriores (`PRUEBAS_V5.md`, `PRUEBAS_V4.md`) y `probar.ps1`/`modPruebas.bas` (v2.0) corresponden a versiones previas y no cubren los flujos de la v6.0/6.1.
 
+## 0. Versión 6.5.4 (botón IMPRIMIR BAJAS en la hoja BAJAS)
+
+Origen: al revisar las 99 bajas de noviembre «una por una», Tesorería necesita una lista para imprimir, parecida a la de POR ARQUEAR, donde anotar a mano lo que se encuentra en la caja y lo que se decide.
+
+| Qué | Cómo queda |
+|---|---|
+| Botón **IMPRIMIR BAJAS** (hoja BAJAS, a la derecha de BUSCAR FOLIO) | Vista previa de una lista **Carta horizontal, ordenada por folio**, sin montos, con el mismo formato de la lista de arqueo. Imprime las filas **visibles** (respeta los filtros). Sin impresora, guarda un PDF en Documentos. |
+| Columnas | Folio · T · Docto. · Emisor · Deudor garantía · F. término · **Antecedente en planillas de Garantías** · **En caja E / NE** (a mano) · **Acción C·D·P·CJ·R·O** (si ya elegiste el motivo en la hoja, sale escrito; si no, queda para marcar a mano) · Observación (a mano). |
+| «Antecedente» | Sale de la columna **Observación** de BAJAS; si está vacía, la **Alerta** del documento. Lo que dice **REVISAR** sale resaltado (amarillo). |
+| Encabezado y pie | «LISTA DE REVISIÓN · BAJAS», período, corte, cantidad y «Orden: por folio»; pie con «Revisado por / Fecha», leyenda de motivos y página x de y. |
+| Libros anteriores | Al importar el módulo y volver a abrir el libro, `AsegurarBotonImprimirBajas` (desde `AlAbrir`) agrega el botón solo, sin tocar datos; si ya está, no hace nada. |
+
+- **No modifica BAJAS:** solo lee; trabaja en una hoja temporal que elimina al terminar. PROCESAR BAJAS **no cambió** (sigue mandando todas las bajas con motivo a HISTORIAL BAJAS; la Observación se copia al historial).
+- **Precarga del antecedente (herramienta aparte, `herramientas/bajas/prellenar_bajas.py`):** escribe en la columna Observación de BAJAS un texto por folio (JSON folio → texto) sin tocar ACCIÓN, otras hojas ni los macros; respeta las observaciones que ya existan. La prueba usa un libro sintético (`prueba_prellenar_bajas.py`). El JSON y los libros con datos reales no se versionan.
+- Verificación: `verificar_xlsm.py` agrega 5 comprobaciones (macro, solo lectura, instalador, 4 botones sin superponerse en BAJAS, 43 botones en total); lint 0 observaciones; `prueba_oraculo.py` 29/29. **Pendiente: probar en Excel real** (PRUEBAS_V6 A04).
+
 ## 0. Versión 6.5.3 (en la bitácora, el tipo «INGRESO» se llama «INCORPORACIÓN»)
 
 Origen: observación de Tesorería: el correo de Garantías habla de **incorporación** («INC N° …»), así que al anotar el correo del día el tipo debe decir **INCORPORACIÓN** y no «ingreso».

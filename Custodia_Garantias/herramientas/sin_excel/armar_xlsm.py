@@ -26,7 +26,7 @@ import cfb  # noqa: E402
 import dirparse  # noqa: E402
 import ovba  # noqa: E402
 
-VERSION = "6.5.3"
+VERSION = "6.5.4"
 CORTE_SERIAL = 46326          # 31-10-2026 (base inicial de octubre, según B8 de INICIO)
 LISTA_MOTIVOS = '"COBRO,DEVOLUCIÓN,PRÓRROGA,CANJE,REFOLIADO,OTRO"'
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -696,6 +696,10 @@ def main(orig, bas, modelo, salida, carga=None):
     agregar_botones("INCIDENCIAS", [Boton("ARMAR FUNDAMENTOS", "ArmarFundamentos", 256, 165, 2, 4, 36), Boton("REVISAR", "RevisarIncidencias", 427, 95, 2, 4, 36),
                                     Boton("PREPARAR CORREO A GARANTÍAS", "PrepararCorreoGarantias", 528, 235, 2, 4, 36),
                                     Boton("MARCAR COMO ENVIADA", "MarcarEnviadaGarantias", 769, 175, 2, 4, 36)], w_inc, 4099, 5, 3, 3, "41.25")
+
+    # ---------- BAJAS (v6.5.4): botón IMPRIMIR BAJAS, a la derecha de BUSCAR FOLIO (que termina en x = 424 px)
+    w_baj = [px(w) for w in ANCHOS_STD + [12.7109375, 22.7109375, 34.7109375, 15.7109375, 30.7109375]]
+    agregar_botones("BAJAS", [Boton("IMPRIMIR BAJAS", "ImprimirBajas", 432, 150, 2, 4, 36)], w_baj, 5124, 6, 4, 4, "41.25")
 
     # ---------- textos compartidos
     m = re.search(r'<sst [^>]*count="(\d+)" uniqueCount="(\d+)"', ss)
